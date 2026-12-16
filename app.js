@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.22.0',
+    version: '1.23.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -1264,6 +1264,12 @@
     return '';
   }
   function audioPath(storyId, n) { return 'assets/audio/narrator/' + storyId + '/' + n + '.mp3'; }
+  /* بعض التسجيلات مرفوعة بالاسم المبطّن بالصفر (01.mp3) وبعضها بدون (1.mp3) — نجرّب الاثنين */
+  function pad(n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; }
+  function audioNames(n) { return [String(n) + '.mp3', pad(n, 2) + '.mp3', pad(n, 3) + '.mp3']; }
+  function audioCandidates(storyId, n) {
+    return audioNames(n).map(function (name) { return 'assets/audio/narrator/' + storyId + '/' + name; });
+  }
   function audioRemoteUrl(storyId, n) {
     var base = audioBase();
     /* لو الصفحة نفسها مفتوحة من نفس رابط النشر، نستخدم مسارًا نسبيًا (طلب واحد فقط لنفس الأصل) */
@@ -1276,8 +1282,22 @@
   }
 
   function downloadChapter(storyId, n, onProgress) {
-    var url = audioRemoteUrl(storyId, n);
-    if (!url || url.indexOf('http') !== 0) return Promise.reject(new Error('no-base'));
+    var base = audioBase();
+    var cands = audioCandidates(storyId, n).map(function (rel) {
+      try {
+        if (base && location.protocol.indexOf('http') === 0 && base.indexOf(location.origin) === 0) return rel;
+      } catch (e) { }
+      return base + rel;
+    });
+    return tryDownload(cands, 0, storyId, n, onProgress);
+  }
+
+  function tryDownload(cands, idx, storyId, n, onProgress) {
+    if (idx >= cands.length) return Promise.reject(new Error('not-found'));
+    var url = cands[idx];
+    if (!url || url.indexOf('http') !== 0) {
+      if (url && url.indexOf('http') !== 0) { /* مسار نسبي */ } else return Promise.reject(new Error('no-base'));
+    }
     return fetch(url, { mode: 'cors', cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('http ' + r.status);
       var total = +(r.headers.get('content-length') || 0);
@@ -1296,6 +1316,9 @@
     }).then(function (blob) {
       if (!blob || !blob.size) throw new Error('empty');
       return audioDB.put(audioKey(storyId, n), { blob: blob, size: blob.size, ts: Date.now() }).then(function () { return blob; });
+    }).catch(function (err) {
+      if (idx + 1 < cands.length) return tryDownload(cands, idx + 1, storyId, n, onProgress);
+      throw err;
     });
   }
 
@@ -1531,7 +1554,7 @@
   R.narratorBundledChapters = narratorBundledChapters; R.isBundled = isBundled;
   R.prepareNarrator = prepareNarrator; R.downloadStory = downloadStory;
   R.cachedInfo = cachedInfo; R.mb = mb; R.audioBase = audioBase; R.audioRemoteUrl = audioRemoteUrl;
-  R.audioPath = audioPath; R.downloadChapter = downloadChapter; R.ensureChapter = ensureChapter;
+  R.audioPath = audioPath; R.audioCandidates = audioCandidates; R.downloadChapter = downloadChapter; R.ensureChapter = ensureChapter;
   R.audioDB = audioDB;
   R.fmtTime = fmtTime; R.savedPos = savedPos; R.savePos = savePos; R.toggleNarrator = toggleNarrator;
   R.pauseTTS = pauseTTS; R.resumeTTS = resumeTTS; R.nativeTtsStatus = nativeStatus;
@@ -2912,7 +2935,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 409, detail: total };
     });
-    test('version = 1.22.0', function () { return { ok: R.CONFIG.version === '1.22.0' && D.meta.version === '1.22.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.23.0', function () { return { ok: R.CONFIG.version === '1.23.0' && D.meta.version === '1.23.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3536,11 +3559,14 @@
       var ok = +m.adam === 11 && R.hasNarrator('adam') && R.narratorChapters('adam') === 11 && R.hasNarrator('nuh') && R.narratorChapters('nuh') === 11;
       return { ok: ok, detail: 'adam=' + m.adam + ' / nuh=' + R.narratorChapters('nuh') };
     });
-    test('الراوي: زر «تشغيل القصة كلها» في صفحة القصة المسجّلة فقط', function () {
-      var a = R.viewStory('adam'), b = R.viewStory('nuh'), c = R.viewStory('musa');
-      var ok = a.indexOf('data-action="play-all"') > -1 && a.indexOf('تشغيل القصة كلها') > -1 &&
-        a.indexOf('narr-badge') > -1 && b.indexOf('play-all') > -1 && c.indexOf('play-all') === -1;
-      return { ok: ok, detail: 'adam:' + (a.indexOf('play-all') > -1) + ' nuh:' + (b.indexOf('play-all') > -1) + ' musa:' + (c.indexOf('play-all') > -1) };
+    test('الراوي: زر «تشغيل القصة كلها» يطابق القصص المسجّلة', function () {
+      var bad = D.stories.filter(function (st) {
+        var has = R.viewStory(st.id).indexOf('data-action="play-all"') > -1;
+        return has !== R.hasNarrator(st.id);
+      });
+      var sample = R.viewStory('maryam');
+      return { ok: bad.length === 0 && sample.indexOf('تشغيل القصة كلها') > -1 && sample.indexOf('narr-badge') > -1,
+        detail: bad.length + ' عدم تطابق' };
     });
     test('الصوت: آدم مضمومة، ونوح وإبراهيم من رابط النشر', function () {
       var m = D.meta.narratorAudio || {}, b = D.meta.narratorBundled || {};
@@ -3580,6 +3606,22 @@
       window.RESALA_CONFIG = prev;
       return { ok: same === 'assets/audio/narrator/nuh/1.mp3' && other === 'https://example.github.io/other/assets/audio/narrator/nuh/1.mp3',
         detail: same + ' | ' + other };
+    });
+    test('الراوي: كل القصص الـ63 مسجّلة بعدد فصولها', function () {
+      var m = D.meta.narratorAudio || {};
+      var ids = Object.keys(m);
+      var bad = D.stories.filter(function (s) { return +m[s.id] !== s.chapters.length; });
+      var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
+      var sum = D.stories.reduce(function (a, s) { return a + (+m[s.id] || 0); }, 0);
+      return { ok: ids.length === D.stories.length && bad.length === 0 && sum === total,
+        detail: ids.length + ' قصة / ' + sum + ' من ' + total + ' فصلًا / ناقص ' + bad.length };
+    });
+    test('الصوت: يقبل الاسم المبطّن (01.mp3) وغير المبطّن (1.mp3)', function () {
+      var c = R.audioCandidates('lut', 1);
+      var d = R.audioCandidates('lut', 12);
+      return { ok: c[0] === 'assets/audio/narrator/lut/1.mp3' && c[1] === 'assets/audio/narrator/lut/01.mp3' &&
+        d[0] === 'assets/audio/narrator/lut/12.mp3' && d[1] === 'assets/audio/narrator/lut/12.mp3',
+        detail: c.join(' | ') };
     });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
@@ -3676,8 +3718,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.22.0', t.indexOf("resala-v1.22.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.22.0', false, e.message); }),
+        ok('sw cache version = resala-v1.23.0', t.indexOf("resala-v1.23.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.23.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),

@@ -6,10 +6,10 @@
 window.RESALA_DATA = {
   meta: {
     name: 'رسالة',
-    version: '1.22.0',
+    version: '1.23.0',
     builtAt: '2026-12-16',
     /* القصص التي لها تسجيل راوٍ: <story-id>: عدد الفصول المسجّلة */
-    narratorAudio: { adam: 11, nuh: 11, ibrahim: 13 },
+    narratorAudio: { 'adam': 11, 'nuh': 11, 'ibrahim': 13, 'lut': 11, 'ismail': 9, 'ishaq': 7, 'yaqub': 12, 'yusuf': 13, 'ayyub': 7, 'harun': 8, 'hud': 9, 'salih': 10, 'shuayb': 10, 'dawud': 10, 'sulayman': 11, 'yunus': 9, 'ilyas': 5, 'alyasa': 4, 'dhulkifl': 4, 'idris': 4, 'zakariya': 7, 'yahya': 7, 'isa': 14, 'maryam': 12, 'um-musa': 6, 'ukht-musa': 4, 'imraat-firawn': 5, 'bintay-madyan': 6, 'hajar': 5, 'imraat-nuh': 4, 'imraat-lut': 4, 'imraat-alaziz': 6, 'imraat-abu-lahab': 4, 'khadija': 4, 'sawda': 3, 'aisha': 4, 'hafsa': 4, 'zaynab-khuzayma': 3, 'um-salama': 4, 'zaynab-jahsh': 4, 'juwayriya': 3, 'safiyya': 3, 'um-habiba': 3, 'maymuna': 3, 'hadith-transmission': 9, 'muhammad': 56, 'musa': 12, 'namla': 2, 'hudhud': 2, 'hut': 2, 'ghurab': 2, 'naqa': 2, 'rutham': 2, 'miat': 2, 'ghar': 2, 'juraij': 2, 'abrash': 2, 'musab': 2, 'hamza': 2, 'khalid': 2, 'umar-abdulaziz': 2, 'hasan-basri': 2, 'uwais': 2 },
     /* ما هو مضموم داخل الـAPK فعليًا (الباقي يُنزّل من رابط النشر ويُخزَّن على الجهاز) */
     narratorBundled: { adam: 11 },
     tagline: 'قصص تُروى… وقلب يطمئن',
