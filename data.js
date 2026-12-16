@@ -6,7 +6,7 @@
 window.RESALA_DATA = {
   meta: {
     name: 'رسالة',
-    version: '1.21.0',
+    version: '1.22.0',
     builtAt: '2026-12-16',
     /* القصص التي لها تسجيل راوٍ: <story-id>: عدد الفصول المسجّلة */
     narratorAudio: { adam: 11, nuh: 11, ibrahim: 13 },

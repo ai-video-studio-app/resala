@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.21.0',
+    version: '1.22.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -1264,7 +1264,16 @@
     return '';
   }
   function audioPath(storyId, n) { return 'assets/audio/narrator/' + storyId + '/' + n + '.mp3'; }
-  function audioRemoteUrl(storyId, n) { return audioBase() + audioPath(storyId, n); }
+  function audioRemoteUrl(storyId, n) {
+    var base = audioBase();
+    /* لو الصفحة نفسها مفتوحة من نفس رابط النشر، نستخدم مسارًا نسبيًا (طلب واحد فقط لنفس الأصل) */
+    try {
+      if (base && location.protocol.indexOf('http') === 0 && base.indexOf(location.origin) === 0) {
+        return audioPath(storyId, n);
+      }
+    } catch (e) { }
+    return base + audioPath(storyId, n);
+  }
 
   function downloadChapter(storyId, n, onProgress) {
     var url = audioRemoteUrl(storyId, n);
@@ -2903,15 +2912,17 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 409, detail: total };
     });
-    test('version = 1.21.0', function () { return { ok: R.CONFIG.version === '1.21.0' && D.meta.version === '1.21.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.22.0', function () { return { ok: R.CONFIG.version === '1.22.0' && D.meta.version === '1.22.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
       return { ok: ok, detail: p ? p.text.slice(0, 40) : 'none' };
     });
-    test('مشاركة: لا نخترع رابطًا حين لا يوجد رابط منشور', function () {
+    test('مشاركة: النص يحمل رابط النشر المضبوط وحده (بلا اختراع)', function () {
       var p = R.sharePayload('nuh', 0);
-      return { ok: !!p && p.link === R.CONFIG.shareUrl && p.text.indexOf('http') === -1, detail: 'link="' + (p ? p.link : '') + '"' };
+      var conf = R.shareLink();
+      var ok = !!p && p.link === conf && p.text.indexOf(conf) > -1;
+      return { ok: ok, detail: 'link="' + (p ? p.link : '') + '"' };
     });
     test('مشاركة: زرّا المشاركة في صفحة القصة والفصل', function () {
       var a = R.viewStory ? R.viewStory('nuh') : '', b = R.viewReader('nuh', 2);
@@ -3555,6 +3566,21 @@
       var h = R.viewSettings();
       return { ok: h.indexOf('audioUsage') > -1 && h.indexOf('data-action="audio-clear"') > -1, detail: 'ok' };
     });
+    test('النشر: shareUrl غير فاضي في النسخة المشحونة', function () {
+      var c = window.RESALA_CONFIG || {};
+      var url = c.shareUrl || '';
+      return { ok: /^https:\/\/[^\s]+\/$/.test(url) && url === 'https://ai-video-studio-app.github.io/resala/', detail: url };
+    });
+    test('النشر: رابط الصوت على نفس الأصل يبقى نسبيًا (بلا طلب مكرر)', function () {
+      var prev = window.RESALA_CONFIG;
+      window.RESALA_CONFIG = { shareUrl: location.origin + '/' };
+      var same = R.audioRemoteUrl('nuh', 1);
+      window.RESALA_CONFIG = { shareUrl: 'https://example.github.io/other/' };
+      var other = R.audioRemoteUrl('nuh', 1);
+      window.RESALA_CONFIG = prev;
+      return { ok: same === 'assets/audio/narrator/nuh/1.mp3' && other === 'https://example.github.io/other/assets/audio/narrator/nuh/1.mp3',
+        detail: same + ' | ' + other };
+    });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
       var ok = m && m.chapters.length >= 12 && m.chapters.every(function (c) { return c.sources && c.sources.length; });
@@ -3650,8 +3676,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.21.0', t.indexOf("resala-v1.21.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.21.0', false, e.message); }),
+        ok('sw cache version = resala-v1.22.0', t.indexOf("resala-v1.22.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.22.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),

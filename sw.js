@@ -2,7 +2,7 @@
    استراتيجية: cache-first للهيكل والبيانات، ثم الشبكة.
    بعد أول تحميل ناجح يعمل التطبيق كاملًا بدون إنترنت.
    غيّر CACHE_VERSION عند تعديل أي ملف لتحديث النسخة عند المستخدمين. */
-const CACHE_VERSION = 'resala-v1.21.0';
+const CACHE_VERSION = 'resala-v1.22.0';
 const SHELL = [
   './',
   './index.html',
