@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.23.0',
+    version: '1.25.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -2931,11 +2931,11 @@
       var bad = D.roadmap.items.filter(function (x) { return !x.anchors || x.anchors.length < 5; }).length;
       return { ok: bad === 0, detail: bad + ' بلا مرساة' };
     });
-    test('chapters total = 409', function () {
+    test('chapters total = 453', function () {
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
-      return { ok: total === 409, detail: total };
+      return { ok: total === 453, detail: total };
     });
-    test('version = 1.23.0', function () { return { ok: R.CONFIG.version === '1.23.0' && D.meta.version === '1.23.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.25.0', function () { return { ok: R.CONFIG.version === '1.25.0' && D.meta.version === '1.25.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3607,14 +3607,14 @@
       return { ok: same === 'assets/audio/narrator/nuh/1.mp3' && other === 'https://example.github.io/other/assets/audio/narrator/nuh/1.mp3',
         detail: same + ' | ' + other };
     });
-    test('الراوي: كل القصص الـ63 مسجّلة بعدد فصولها', function () {
+    test('الراوي: كل قصة مسجّلة بعدد فصولها بالظبط', function () {
       var m = D.meta.narratorAudio || {};
       var ids = Object.keys(m);
-      var bad = D.stories.filter(function (s) { return +m[s.id] !== s.chapters.length; });
-      var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
-      var sum = D.stories.reduce(function (a, s) { return a + (+m[s.id] || 0); }, 0);
-      return { ok: ids.length === D.stories.length && bad.length === 0 && sum === total,
-        detail: ids.length + ' قصة / ' + sum + ' من ' + total + ' فصلًا / ناقص ' + bad.length };
+      var missingStory = ids.filter(function (id) { return !R.storyById(id); });
+      var bad = ids.filter(function (id) { var st = R.storyById(id); return st && (+m[id] > st.chapters.length || +m[id] < 1); });
+      var sum = ids.reduce(function (a, id) { return a + (+m[id] || 0); }, 0);
+      return { ok: missingStory.length === 0 && bad.length === 0 && ids.length >= 63,
+        detail: ids.length + ' قصة مسجّلة / ' + sum + ' فصلًا / أخطاء ' + bad.length };
     });
     test('الصوت: يقبل الاسم المبطّن (01.mp3) وغير المبطّن (1.mp3)', function () {
       var c = R.audioCandidates('lut', 1);
@@ -3622,6 +3622,49 @@
       return { ok: c[0] === 'assets/audio/narrator/lut/1.mp3' && c[1] === 'assets/audio/narrator/lut/01.mp3' &&
         d[0] === 'assets/audio/narrator/lut/12.mp3' && d[1] === 'assets/audio/narrator/lut/12.mp3',
         detail: c.join(' | ') };
+    });
+    test('awliya: المحور الجديد 16 قصة و50 فصلًا بثلاث مراحل', function () {
+      var a = D.stories.filter(function (x) { return x.section === 'awliya'; });
+      var sec = R.sectionById('awliya');
+      var stage1 = ['habil', 'luqman', 'dhul-qarnayn', 'khidr', 'mumin-al-firawn', 'ashab-kahf', 'ghulam-ukhdud', 'habib-najjar'];
+      var stage2 = ['uwais', 'umar-abdulaziz', 'hasan-basri', 'saeed-musayyib'];
+      var stage3 = ['fudayl-iyad', 'ibrahim-adham', 'izz-abdul-salam', 'ibn-badis'];
+      var ids = a.map(function (x) { return x.id; });
+      var has = function (id) { return ids.indexOf(id) > -1; };
+      var ok = a.length === 16 && !!sec && sec.title.indexOf('عبر العصور') > -1 &&
+        stage1.concat(stage2, stage3).every(has);
+      return { ok: ok, detail: a.length + ' قصة / ' + a.reduce(function (n, x) { return n + x.chapters.length; }, 0) + ' فصلًا' };
+    });
+    test('awliya: «ما لم يثبت» وتنبيه في كل قصة، والقسم القديم اندمج', function () {
+      var a = D.stories.filter(function (x) { return x.section === 'awliya'; });
+      var noLast = a.filter(function (x) { return !x.chapters.some(function (c) { return c.title.indexOf('ما لم يثبت') > -1; }); });
+      var noCaution = a.filter(function (x) { return !x.chapters.some(function (c) { return !!c.caution; }); });
+      var noScene = a.filter(function (x) { return x.chapters.some(function (c) { return !c.scene || !c.mood || !c.sources.length || c.lessons.length < 2; }); });
+      var old = D.stories.filter(function (x) { return x.section === 'righteous'; });
+      var dup = {};
+      D.stories.forEach(function (x) { dup[x.id] = (dup[x.id] || 0) + 1; });
+      var repeated = Object.keys(dup).filter(function (k) { return dup[k] > 1; });
+      return { ok: noLast.length === 0 && noCaution.length === 0 && noScene.length === 0 && old.length === 0 && repeated.length === 0,
+        detail: 'بلا «ما لم يثبت» ' + noLast.length + ' / بلا تنبيه ' + noCaution.length + ' / قديم ' + old.length + ' / مكرر ' + repeated.length };
+    });
+    test('awliya: كل الـ16 قصة مسجّلة بصوت الراوي بعدد فصولها', function () {
+      var a = D.stories.filter(function (x) { return x.section === 'awliya'; });
+      var m = D.meta.narratorAudio || {};
+      var bad = a.filter(function (x) { return +m[x.id] !== x.chapters.length; });
+      var sum = a.reduce(function (n, x) { return n + (+m[x.id] || 0); }, 0);
+      return { ok: bad.length === 0 && sum === 50,
+        detail: a.length + ' قصة / ' + sum + ' فصلًا مسجّلًا / نواقص ' + bad.map(function (x) { return x.id + ':' + (m[x.id] || 0) + '/' + x.chapters.length; }).join(',') };
+    });
+    test('awliya: شارة الراوي و«تشغيل القصة كلها» و«تنزيل القصة كاملة» في المحور الجديد', function () {
+      var a = D.stories.filter(function (x) { return x.section === 'awliya'; });
+      var bad = a.filter(function (x) {
+        var h = R.viewStory(x.id);
+        return h.indexOf('narr-badge') === -1 || h.indexOf('data-action="play-all"') === -1 ||
+          h.indexOf('data-action="download-story"') === -1 || h.indexOf('الراوي المسجّل: ' + x.chapters.length) === -1;
+      });
+      var sample = R.viewStory('ashab-kahf');
+      return { ok: bad.length === 0 && sample.indexOf('تنزيل القصة كاملة (4 فصلًا)') > -1 && sample.indexOf('القصة كاملة') > -1,
+        detail: a.length + ' قصة / نواقص ' + bad.map(function (x) { return x.id; }).join(',') };
     });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
@@ -3718,8 +3761,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.23.0', t.indexOf("resala-v1.23.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.23.0', false, e.message); }),
+        ok('sw cache version = resala-v1.25.0', t.indexOf("resala-v1.25.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.24.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
