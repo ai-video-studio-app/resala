@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.20.0',
+    version: '1.21.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -365,6 +365,9 @@
         (R0.narratorChapters(s.id) >= s.chapters.length ? ' — القصة كاملة' : '') + '</div>' : '') +
       (R0.hasNarrator && R0.hasNarrator(s.id) ? '<div class="reader-nav"><button class="btn" data-action="play-all" data-id="' + s.id + '">▶ تشغيل القصة كلها</button>' +
         '<button class="btn ghost" data-action="stop-all" data-id="' + s.id + '">■ إيقاف</button></div>' : '') +
+      (R0.hasNarrator && R0.hasNarrator(s.id) && R0.narratorChapters(s.id) > R0.narratorBundledChapters(s.id)
+        ? '<div class="reader-nav"><button class="btn ghost" data-action="download-story" data-id="' + s.id + '">⤓ تنزيل القصة كاملة (' + R0.narratorChapters(s.id) + ' فصلًا)</button></div>' +
+          '<div class="np-status" id="dlStatus" hidden></div>' : '') +
       '<div class="share-row">' +
         '<button class="btn ghost share-btn" data-action="share" data-story="' + s.id + '">نشر على فيسبوك</button>' +
         '<button class="btn ghost share-btn" data-action="share-card" data-story="' + s.id + '">كارت صورة</button>' +
@@ -479,6 +482,13 @@
 
   function afterRender(parts, qs) {
     var p0 = parts[0] || 'home';
+    if (p0 === 'settings' && R.cachedInfo) {
+      R.cachedInfo().then(function (info) {
+        var el = $('#audioUsage');
+        if (!el) return;
+        el.textContent = info.count ? ('المستخدم على الجهاز: ' + R.mb(info.bytes) + ' في ' + info.count + ' ملفًا') : 'لا توجد تسجيلات منزّلة';
+      });
+    }
     if (p0 === 'search') {
       var input = $('#searchInput');
       var sec = '';
@@ -544,6 +554,26 @@
       state.playAll = true;
       location.hash = '#/read/' + el.getAttribute('data-id') + '/0';
       toast('تشغيل القصة كلها بصوت الراوي');
+    }
+    else if (action === 'download-story') {
+      var sid = el.getAttribute('data-id');
+      var st = $('#dlStatus');
+      if (st) { st.hidden = false; st.textContent = 'جارٍ التنزيل…'; }
+      if (R.downloadStory) {
+        R.downloadStory(sid, function (done, total) {
+          if (st) st.textContent = 'جارٍ التنزيل… ' + Math.round(done) + ' من ' + total + ' فصلًا';
+        }).then(function (r) {
+          if (st) st.textContent = r.failed ? ('تم تنزيل ' + r.done + ' فصلًا، وتعذّر ' + r.failed) : ('تم تنزيل ' + r.done + ' فصلًا كاملة — تعمل الآن بدون إنترنت');
+          toast(r.failed ? 'تم التنزيل مع بعض الفصول المتعذرة' : 'تم تنزيل القصة كاملة');
+        });
+      }
+    }
+    else if (action === 'audio-clear') {
+      if (!R.audioDB) return;
+      R.audioDB.clear().then(function () {
+        var el2 = $('#audioUsage'); if (el2) el2.textContent = 'لا توجد تسجيلات منزّلة';
+        toast('تم مسح التسجيلات المنزّلة من الجهاز');
+      });
     }
     else if (action === 'stop-all') {
       state.playAll = false;
@@ -1145,14 +1175,8 @@
       if (tts.playing) { ttsCancel(); speakNext(); }
     });
 
-    // الراوي المسجّل: الأولوية له على النطق الآلي، ولو الملف غير موجود نكمل بالنطق بلا أي رسالة خطأ
-    narrator.storyId = s.id; narrator.ch = i + 1; narrator.url = '';
-    var cand = [
-      R.CONFIG.narratorDir + s.id + '/' + (i + 1) + '.mp3',
-      R.CONFIG.narratorDir + s.id + '/' + (i + 1) + '.m4a',
-      R.CONFIG.audioDir + s.id + '-' + (i + 1) + '.mp3'
-    ];
-    tryNarrator(cand, 0);
+    // الراوي المسجّل: الأولوية له على النطق الآلي (مضموم ← مخزّن ← تنزيل من رابط النشر)
+    prepareNarrator(s.id, i + 1, !!state.playAll);
 
     // إيقاف الصوت عند مغادرة الصفحة
     window.addEventListener('hashchange', function once() {
@@ -1176,14 +1200,121 @@
     }).catch(function () { return false; });
   }
 
-  /* ============ مشغل الراوي المسجّل ============ */
+  /* ============ مشغل الراوي المسجّل + تنزيل الصوت وتخزينه ============ */
   function narratorChapters(storyId) {
     var m = (D.meta && D.meta.narratorAudio) || {};
     return +m[storyId] || 0;
   }
   function hasNarrator(storyId) { return narratorChapters(storyId) > 0; }
+  function narratorBundledChapters(storyId) {
+    var m = (D.meta && D.meta.narratorBundled) || {};
+    return +m[storyId] || 0;
+  }
+  function isBundled(storyId, n) { return n <= narratorBundledChapters(storyId); }
 
-  var narrator = { audio: null, url: '', storyId: '', ch: 0, rate: 0.9 };
+  var narrator = { audio: null, url: '', storyId: '', ch: 0, state: 'idle', blobUrl: '' };
+
+  /* ---- تخزين مؤقت على الجهاز (IndexedDB): يشتغل أوفلاين بعد أول تنزيل ---- */
+  var audioDB = (function () {
+    var dbp = null;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise(function (res, rej) {
+        if (!window.indexedDB) return rej(new Error('no-indexeddb'));
+        var req = indexedDB.open('resala-audio', 1);
+        req.onupgradeneeded = function () { try { req.result.createObjectStore('files'); } catch (e) { } };
+        req.onsuccess = function () { res(req.result); };
+        req.onerror = function () { rej(req.error || new Error('idb')); };
+      });
+      return dbp;
+    }
+    function run(mode, fn) {
+      return open().then(function (db) {
+        return new Promise(function (res, rej) {
+          var t = db.transaction('files', mode), st = t.objectStore('files'), out = null;
+          var r = fn(st);
+          if (r) { r.onsuccess = function () { out = r.result; }; r.onerror = function () { rej(r.error); }; }
+          t.oncomplete = function () { res(out); };
+          t.onerror = function () { rej(t.error); };
+        });
+      });
+    }
+    return {
+      get: function (k) { return run('readonly', function (st) { return st.get(k); }).catch(function () { return null; }); },
+      put: function (k, v) { return run('readwrite', function (st) { return st.put(v, k); }); },
+      del: function (k) { return run('readwrite', function (st) { return st.delete(k); }); },
+      keys: function () { return run('readonly', function (st) { return st.getAllKeys(); }).catch(function () { return []; }); },
+      all: function () { return run('readonly', function (st) { return st.getAll(); }).catch(function () { return []; }); },
+      clear: function () { return run('readwrite', function (st) { return st.clear(); }).catch(function () { }); }
+    };
+  })();
+
+  function audioKey(storyId, n) { return storyId + '/' + n; }
+  function audioBase() {
+    try {
+      var c = window.RESALA_CONFIG || {};
+      var u = c.audioBase || c.shareUrl || '';
+      if (u) return String(u).replace(/\/?$/, '/');
+    } catch (e) { }
+    try {
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        return location.origin + location.pathname.replace(/[^/]*$/, '');
+      }
+    } catch (e) { }
+    return '';
+  }
+  function audioPath(storyId, n) { return 'assets/audio/narrator/' + storyId + '/' + n + '.mp3'; }
+  function audioRemoteUrl(storyId, n) { return audioBase() + audioPath(storyId, n); }
+
+  function downloadChapter(storyId, n, onProgress) {
+    var url = audioRemoteUrl(storyId, n);
+    if (!url || url.indexOf('http') !== 0) return Promise.reject(new Error('no-base'));
+    return fetch(url, { mode: 'cors', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      var total = +(r.headers.get('content-length') || 0);
+      if (!r.body || !r.body.getReader) return r.blob();
+      var reader = r.body.getReader(), chunks = [], got = 0;
+      return new Promise(function (res, rej) {
+        (function pump() {
+          reader.read().then(function (step) {
+            if (step.done) { res(new Blob(chunks, { type: 'audio/mpeg' })); return; }
+            chunks.push(step.value); got += step.value.length;
+            if (onProgress) onProgress(total ? Math.min(1, got / total) : 0, got, total);
+            pump();
+          }).catch(rej);
+        })();
+      });
+    }).then(function (blob) {
+      if (!blob || !blob.size) throw new Error('empty');
+      return audioDB.put(audioKey(storyId, n), { blob: blob, size: blob.size, ts: Date.now() }).then(function () { return blob; });
+    });
+  }
+
+  /* يجيب رابطًا قابلًا للتشغيل: مضموم داخل التطبيق ← مخزّن على الجهاز ← تنزيل من رابط النشر */
+  function ensureChapter(storyId, n, onProgress) {
+    if (isBundled(storyId, n)) return Promise.resolve(audioPath(storyId, n));
+    return audioDB.get(audioKey(storyId, n)).then(function (rec) {
+      if (rec && rec.blob) {
+        if (narrator.blobUrl) { try { URL.revokeObjectURL(narrator.blobUrl); } catch (e) { } }
+        narrator.blobUrl = URL.createObjectURL(rec.blob);
+        return narrator.blobUrl;
+      }
+      return downloadChapter(storyId, n, onProgress).then(function (blob) {
+        if (narrator.blobUrl) { try { URL.revokeObjectURL(narrator.blobUrl); } catch (e) { } }
+        narrator.blobUrl = URL.createObjectURL(blob);
+        return narrator.blobUrl;
+      });
+    });
+  }
+
+  function cachedInfo() {
+    return audioDB.all().then(function (rows) {
+      var bytes = 0, count = 0;
+      (rows || []).forEach(function (r) { if (r && r.size) { bytes += r.size; count++; } });
+      return { bytes: bytes, count: count };
+    }).catch(function () { return { bytes: 0, count: 0 }; });
+  }
+  function mb(bytes) { return (bytes / (1024 * 1024)).toFixed(1) + ' ميجا'; }
 
   function narratorRate() {
     var r = parseFloat(store.get('narratorRate'));
@@ -1208,43 +1339,37 @@
   function narratorHTML() {
     var pos = savedPos();
     return '<div class="block narrator" id="narratorBox">' +
-      '<h4><span class="dot"></span> الراوي المسجّل</h4>' +
+      '<h4><span class="dot"></span> الراوي المسجّل' +
+        (isBundled(narrator.storyId, narrator.ch) ? ' <span class="np-tag">مضموم في التطبيق</span>' : ' <span class="np-tag np-tag-net">من رابط النشر</span>') +
+      '</h4>' +
       '<div class="np-row">' +
         '<button class="np-btn" id="npPlay" aria-label="تشغيل">▶</button>' +
         '<input class="np-seek" id="npSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل">' +
         '<span class="np-time" id="npTime">' + fmtTime(pos) + '</span>' +
         '<button class="np-btn np-rate" id="npRate" aria-label="سرعة التشغيل">' + narratorRate() + '×</button>' +
       '</div>' +
+      '<div class="np-status" id="npStatus" hidden></div>' +
       (pos > 2 ? '<div class="np-resume" id="npResume">هتكمل من ' + fmtTime(pos) + ' — <button class="linklike" id="npFromStart">من البداية</button></div>' : '') +
       '</div>';
   }
 
-  /* نجرب ملفات الراوي بالترتيب بعنصر صوت: موجود → مشغل، غير موجود → ننتقل للنطق الآلي بهدوء */
-  function tryNarrator(cands, idx) {
-    if (!cands || idx >= cands.length) return;
-    var a = new Audio(cands[idx]);
-    a.preload = 'metadata';
-    a.addEventListener('loadedmetadata', function () {
-      var box = $('#audioBox');
-      if (!box) return;
-      narrator.url = cands[idx];
-      box.innerHTML = narratorHTML();
-      wireNarrator();
-    });
-    a.addEventListener('error', function () { tryNarrator(cands, idx + 1); });
-    try { a.load(); } catch (e) { }
+  function npStatus(txt) {
+    var el = $('#npStatus');
+    if (!el) return;
+    if (!txt) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false; el.textContent = txt;
   }
 
   function wireNarrator() {
-    var a = new Audio(narrator.url);
-    a.preload = 'metadata';
-    a.playbackRate = narratorRate();
-    narrator.audio = a;
+    var a = narrator.audio;
+    if (!a) return;
     var play = $('#npPlay'), seek = $('#npSeek'), time = $('#npTime'), rate = $('#npRate');
     var pos = savedPos();
     a.addEventListener('loadedmetadata', function () {
       if (pos > 2 && pos < (a.duration || 1e9) - 3) a.currentTime = pos;
       if (time) time.textContent = fmtTime(a.currentTime || pos);
+      narrator.state = 'ready';
+      npStatus('');
     });
     a.addEventListener('timeupdate', function () {
       if (seek && a.duration) seek.value = String(Math.round((a.currentTime / a.duration) * 1000));
@@ -1256,17 +1381,21 @@
     a.addEventListener('ended', function () {
       savePos(0);
       if (play) play.textContent = '▶';
-      /* «تشغيل القصة كلها»: ننتقل للفصل التالي المسجّل تلقائيًا */
       if (state.playAll) {
         var story = R.storyById(narrator.storyId);
         var next = narrator.ch + 1;
-        if (story && next <= story.chapters.length && (next <= narratorChapters(story.id) || hasNarrator(story.id) && next <= story.chapters.length)) {
-          if (next <= narratorChapters(story.id)) { location.hash = '#/read/' + story.id + '/' + next; return; }
+        if (story && next <= story.chapters.length && next <= narratorChapters(story.id)) {
+          location.hash = '#/read/' + story.id + '/' + next;
+          return;
         }
         state.playAll = false;
       }
     });
-    a.addEventListener('error', function () { narrator.url = ''; var box = $('#narratorBox'); if (box) box.remove(); });
+    a.addEventListener('error', function () {
+      narrator.state = 'error';
+      var box = $('#narratorBox');
+      if (box) box.remove();
+    });
     if (play) play.addEventListener('click', function () { toggleNarrator(); });
     if (seek) seek.addEventListener('input', function () {
       if (a.duration) a.currentTime = (parseInt(seek.value, 10) / 1000) * a.duration;
@@ -1279,17 +1408,55 @@
       a.playbackRate = next;
       rate.textContent = next + '×';
     });
-    if (state.playAll) { a.play().catch(function () { }); }
     var fromStart = $('#npFromStart');
     if (fromStart) fromStart.addEventListener('click', function () {
       a.currentTime = 0; savePos(0);
       var r = $('#npResume'); if (r) r.remove();
     });
+    if (state.playAll) { a.play().catch(function () { }); }
+  }
+
+  /* تجهيز المشغل: مضموم ← مخزّن ← تنزيل، مع إظهار حالة التنزيل */
+  function prepareNarrator(storyId, n, autoplay) {
+    narrator.storyId = storyId; narrator.ch = n;
+    if (!hasNarrator(storyId) || n > narratorChapters(storyId)) return;
+    var box = $('#audioBox');
+    if (!box) return;
+    box.innerHTML = narratorHTML();
+    narrator.state = 'loading';
+    npStatus(isBundled(storyId, n) ? 'جارٍ التجهيز…' : 'جارٍ التجهيز — هنزّله من رابط النشر أول مرة…');
+    ensureChapter(storyId, n, function (p) {
+      npStatus('جارٍ التنزيل… ' + Math.round(p * 100) + '%');
+    }).then(function (url) {
+      narrator.url = url;
+      var a = new Audio(url);
+      a.preload = 'metadata';
+      a.playbackRate = narratorRate();
+      narrator.audio = a;
+      wireNarrator();
+      if (autoplay) a.play().catch(function () { });
+    }).catch(function () {
+      /* تعذّر التنزيل: نحاول البثّ المباشر من الرابط، وإن فشل نرجع للنطق الآلي بهدوء */
+      var remote = audioRemoteUrl(storyId, n);
+      if (remote && remote.indexOf('http') === 0) {
+        var a2 = new Audio(remote);
+        a2.preload = 'metadata';
+        a2.playbackRate = narratorRate();
+        narrator.audio = a2;
+        narrator.url = remote;
+        wireNarrator();
+        npStatus('تعذّر التنزيل — التشغيل من الشبكة مباشرة');
+        if (autoplay) a2.play().catch(function () { });
+        return;
+      }
+      narrator.state = 'error';
+      var b = $('#narratorBox'); if (b) b.remove();
+    });
   }
 
   function toggleNarrator() {
     var a = narrator.audio;
-    if (!a) return;
+    if (!a) { prepareNarrator(narrator.storyId, narrator.ch, true); return; }
     if (a.paused) { stopTTS(); a.play().catch(function () { }); }
     else a.pause();
   }
@@ -1298,6 +1465,30 @@
     if (!a) return;
     if (save) savePos(a.currentTime);
     a.pause();
+  }
+
+  /* تنزيل قصة كاملة (كل فصولها المسجّلة) للتخزين على الجهاز */
+  function downloadStory(storyId, onProgress) {
+    var total = narratorChapters(storyId);
+    if (!total) return Promise.resolve({ done: 0, failed: 0 });
+    var done = 0, failed = 0;
+    return audioDB.keys().then(function (keys) {
+      var have = {};
+      (keys || []).forEach(function (k) { have[k] = true; });
+      var chain = Promise.resolve();
+      for (var n = 1; n <= total; n++) {
+        (function (n) {
+          chain = chain.then(function () {
+            if (isBundled(storyId, n) || have[audioKey(storyId, n)]) { done++; if (onProgress) onProgress(done, total); return; }
+            return downloadChapter(storyId, n, function (p) {
+              if (onProgress) onProgress(done + p, total);
+            }).then(function () { done++; if (onProgress) onProgress(done, total); })
+              .catch(function () { failed++; });
+          });
+        })(n);
+      }
+      return chain.then(function () { return { done: done, failed: failed }; });
+    });
   }
 
   /* ============ المحفوظات ============ */
@@ -1328,7 +1519,12 @@
   R.ttsEngine = ttsEngine; R.startTTS = startTTS; R.stopTTS = stopTTS;
   R.narrator = narrator; R.narratorHTML = narratorHTML; R.narratorRate = narratorRate;
   R.narratorChapters = narratorChapters; R.hasNarrator = hasNarrator;
-  R.fmtTime = fmtTime; R.tryNarrator = tryNarrator; R.savedPos = savedPos; R.savePos = savePos; R.toggleNarrator = toggleNarrator;
+  R.narratorBundledChapters = narratorBundledChapters; R.isBundled = isBundled;
+  R.prepareNarrator = prepareNarrator; R.downloadStory = downloadStory;
+  R.cachedInfo = cachedInfo; R.mb = mb; R.audioBase = audioBase; R.audioRemoteUrl = audioRemoteUrl;
+  R.audioPath = audioPath; R.downloadChapter = downloadChapter; R.ensureChapter = ensureChapter;
+  R.audioDB = audioDB;
+  R.fmtTime = fmtTime; R.savedPos = savedPos; R.savePos = savePos; R.toggleNarrator = toggleNarrator;
   R.pauseTTS = pauseTTS; R.resumeTTS = resumeTTS; R.nativeTtsStatus = nativeStatus;
   R.viewSaved = viewSaved;
 })();
@@ -2553,6 +2749,11 @@
         '<div class="switch-row"><div class="txt">حجم خط القراءة<small>الحالي: <span id="fsLabel">' + Math.round(state.fontScale * 100) + '%</span></small></div>' +
           '<div style="display:flex;gap:6px"><button class="tool-btn" data-action="font-minus">A−</button><button class="tool-btn" data-action="font-plus">A+</button></div></div>' +
       '</div>' +
+      '<div class="panel"><h3>تسجيلات الراوي</h3>' +
+        '<p style="font-size:12.5px">قصة آدم مضمومة داخل التطبيق. بقية القصص المسجّلة تُنزَّل من رابط النشر وتُخزَّن على جهازك، فتعمل بعد ذلك بدون إنترنت.</p>' +
+        '<div class="storage-row"><div class="grow" id="audioUsage">جارٍ حساب المساحة…</div>' +
+          '<button class="tool-btn" data-action="audio-clear">مسح التسجيلات المنزّلة</button></div>' +
+      '</div>' +
       '<div class="panel"><h3>المساعد الذكي (اختياري)</h3>' +
         '<p style="font-size:12.5px">الوضع التجريبي يعمل بدون أي إعداد. لو عندك خادم وسيط (proxy) يخفي مفتاح API، ضع رابطه هنا. <b>لا تضع مفتاحًا في التطبيق نفسه</b> — أي مفتاح داخل كود المتصفح يُقرأ.</p>' +
         '<div class="field"><label for="epInput">رابط الخدمة</label>' +
@@ -2561,8 +2762,8 @@
         '<button class="btn ghost block" id="epClear" style="margin-top:8px">إرجاع الوضع التجريبي المحلي</button>' +
       '</div>' +
       '<div class="panel"><h3>الافتتاحية والصوت</h3>' +
-        '<div class="switch-row"><div class="txt">صوت الافتتاحية<small>' + (introIsMuted() ? 'مكتوم الآن' : 'مسموع') + ' — يُحفظ على جهازك.</small></div>' +
-          '<label class="switch"><input type="checkbox" id="introSw"' + (introIsMuted() ? '' : ' checked') + '><span></span></label></div>' +
+        '<div class="switch-row"><div class="txt">صوت الافتتاحية<small>' + ((R.introIsMuted && R.introIsMuted()) ? 'مكتوم الآن' : 'مسموع') + ' — يُحفظ على جهازك.</small></div>' +
+          '<label class="switch"><input type="checkbox" id="introSw"' + ((R.introIsMuted && R.introIsMuted()) ? '' : ' checked') + '><span></span></label></div>' +
         '<button class="btn ghost block" id="introReplay" style="margin-top:8px">إعادة الافتتاحية</button>' +
       '</div>' +
       '<div class="panel"><h3>البيانات</h3>' +
@@ -2702,7 +2903,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 409, detail: total };
     });
-    test('version = 1.20.0', function () { return { ok: R.CONFIG.version === '1.20.0' && D.meta.version === '1.20.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.21.0', function () { return { ok: R.CONFIG.version === '1.21.0' && D.meta.version === '1.21.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3321,14 +3522,38 @@
     });
     test('الراوي: قصة آدم مسجّلة في 11 فصلًا', function () {
       var m = (D.meta && D.meta.narratorAudio) || {};
-      var ok = +m.adam === 11 && R.hasNarrator('adam') && R.narratorChapters('adam') === 11 && !R.hasNarrator('nuh');
+      var ok = +m.adam === 11 && R.hasNarrator('adam') && R.narratorChapters('adam') === 11 && R.hasNarrator('nuh') && R.narratorChapters('nuh') === 11;
       return { ok: ok, detail: 'adam=' + m.adam + ' / nuh=' + R.narratorChapters('nuh') };
     });
     test('الراوي: زر «تشغيل القصة كلها» في صفحة القصة المسجّلة فقط', function () {
-      var a = R.viewStory('adam'), b = R.viewStory('nuh');
+      var a = R.viewStory('adam'), b = R.viewStory('nuh'), c = R.viewStory('musa');
       var ok = a.indexOf('data-action="play-all"') > -1 && a.indexOf('تشغيل القصة كلها') > -1 &&
-        a.indexOf('narr-badge') > -1 && b.indexOf('play-all') === -1;
-      return { ok: ok, detail: 'adam:' + (a.indexOf('play-all') > -1) + ' nuh:' + (b.indexOf('play-all') > -1) };
+        a.indexOf('narr-badge') > -1 && b.indexOf('play-all') > -1 && c.indexOf('play-all') === -1;
+      return { ok: ok, detail: 'adam:' + (a.indexOf('play-all') > -1) + ' nuh:' + (b.indexOf('play-all') > -1) + ' musa:' + (c.indexOf('play-all') > -1) };
+    });
+    test('الصوت: آدم مضمومة، ونوح وإبراهيم من رابط النشر', function () {
+      var m = D.meta.narratorAudio || {}, b = D.meta.narratorBundled || {};
+      var ok = m.adam === 11 && m.nuh === 11 && m.ibrahim === 13 && b.adam === 11 && !b.nuh && !b.ibrahim &&
+        R.isBundled('adam', 11) && !R.isBundled('nuh', 1) && R.narratorChapters('ibrahim') === 13;
+      return { ok: ok, detail: JSON.stringify(m) + ' / مضموم: ' + JSON.stringify(b) };
+    });
+    test('الصوت: المسار ورابط التنزيل', function () {
+      var path = R.audioPath('nuh', 3);
+      var prev = window.RESALA_CONFIG;
+      window.RESALA_CONFIG = { shareUrl: 'https://example.github.io/resala/' };
+      var remote = R.audioRemoteUrl('nuh', 3);
+      window.RESALA_CONFIG = prev;
+      return { ok: path === 'assets/audio/narrator/nuh/3.mp3' && remote === 'https://example.github.io/resala/assets/audio/narrator/nuh/3.mp3',
+        detail: remote };
+    });
+    test('الصوت: زر «تنزيل القصة كاملة» للقصص المنزّلة فقط', function () {
+      var n = R.viewStory('nuh'), a = R.viewStory('adam');
+      return { ok: n.indexOf('data-action="download-story"') > -1 && n.indexOf('تنزيل القصة كاملة') > -1 &&
+        a.indexOf('download-story') === -1, detail: 'nuh:' + (n.indexOf('download-story') > -1) };
+    });
+    test('الصوت: الإعدادات فيها مساحة التخزين والمسح', function () {
+      var h = R.viewSettings();
+      return { ok: h.indexOf('audioUsage') > -1 && h.indexOf('data-action="audio-clear"') > -1, detail: 'ok' };
     });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
@@ -3425,8 +3650,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.20.0', t.indexOf("resala-v1.20.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.20.0', false, e.message); }),
+        ok('sw cache version = resala-v1.21.0', t.indexOf("resala-v1.21.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.21.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
