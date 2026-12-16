@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.26.0',
+    version: '1.27.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -462,11 +462,29 @@
         '<h3>' + esc(s.title) + '</h3>' +
         '<p>' + esc(s.summary) + '</p>' +
         '<div class="meta-row">' +
+          (isReviewSection(sec) ? reviewBadge() : '') +
           '<span class="chip">' + s.chapters.length + ' ' + chaptersWord(s.chapters.length) + '</span>' +
           '<span class="chip gold">' + esc(s.era) + '</span>' +
           '<span class="chip accent">' + readMinutes(s) + ' د قراءة</span>' +
         '</div>' +
       '</div></a>';
+  }
+
+  /* شارة المحور قيد المراجعة: نصّها من meta.fiqhReview وحده */
+  function reviewInfo() {
+    var m = (D.meta && D.meta.fiqhReview) || {};
+    return { badge: m.badge || '', notice: m.notice || '' };
+  }
+  function isReviewSection(sec) { return !!(sec && sec.review && reviewInfo().badge); }
+  function reviewBadge() {
+    var r = reviewInfo();
+    return r.badge ? '<span class="review-badge">⚑ ' + esc(r.badge) + '</span>' : '';
+  }
+  function reviewBanner(text) {
+    var r = reviewInfo();
+    if (!r.badge) return '';
+    return '<div class="review-banner">' + reviewBadge() +
+      '<p>' + esc(text || r.notice) + '</p></div>';
   }
 
   function sectionCard(sec) {
@@ -513,7 +531,8 @@
   }
 
   /* حرف مميز لكل قسم (يُرسم دائمًا على أي جهاز) */
-  var SEC_LETTER = { prophets: 'ن', animals: 'ح', notinquran: 'ق', heroes: 'ف', righteous: 'ص', women: 'ن', warning: 'ت', mothers: 'م', hadith: 'ر' };
+  var SEC_LETTER = { prophets: 'ن', animals: 'ح', notinquran: 'ق', heroes: 'ف', righteous: 'ص', awliya: 'و', women: 'ن', warning: 'ت', mothers: 'م', hadith: 'ر',
+    'fiqh-ibadat': 'ع', 'fiqh-muamalat': 'م', 'fiqh-usra': 'أ', 'fiqh-nawazil': 'ن' };
 
   /* ============ العرض: الرئيسية ============ */
   function viewHome() {
@@ -542,13 +561,14 @@
   }
 
   function viewSections() {
-    return '<div class="page-head"><h1>الأقسام</h1><p>خمسة أبواب، وكل باب فيه قصصه. اضغط على أي قسم.</p></div>' +
+    return '<div class="page-head"><h1>الأقسام</h1><p>' + D.sections.length + ' بابًا، وكل باب فيه قصصه. اضغط على أي قسم.</p></div>' +
       '<div class="list">' + D.sections.map(function (sec) {
         var list = storiesIn(sec.id);
         return '<a class="story-card" href="#/section/' + sec.id + '">' +
           '<div class="story-thumb">' + esc(SEC_LETTER[sec.id] || '•') + '</div>' +
           '<div class="story-body"><h3>' + esc(sec.title) + '</h3><p>' + esc(sec.desc) + '</p>' +
-          '<div class="meta-row"><span class="chip">' + list.length + ' قصص</span>' +
+          '<div class="meta-row">' + (isReviewSection(sec) ? reviewBadge() : '') +
+          '<span class="chip">' + list.length + ' قصص</span>' +
           '<span class="chip gold">' + list.reduce(function (a, s) { return a + s.chapters.length; }, 0) + ' فصل</span></div>' +
           '</div></a>';
       }).join('') + '</div>';
@@ -559,6 +579,7 @@
     if (!sec) return viewNotFound();
     var list = storiesIn(id);
     return '<div class="page-head"><h1>' + esc(sec.title) + '</h1><p>' + esc(sec.desc) + '</p></div>' +
+      (isReviewSection(sec) ? reviewBanner() : '') +
       (id === 'prophets' ? '<a class="rm-banner" href="#/roadmap"><span><b>خريطة الأنبياء</b><small>25 نبيًّا مذكورًا بالاسم: المكتمل والمتبقي ›</small></span></a>' : '') +
       '<div class="searchbar" style="margin-bottom:12px">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
@@ -575,6 +596,7 @@
     var saved = state.saved.indexOf(s.id) > -1;
     var prog = state.progress[s.id];
     return '<div class="crumbs"><a href="#/sections">الأقسام</a> › <a href="#/section/' + sec.id + '">' + esc(sec.title) + '</a></div>' +
+      (isReviewSection(sec) ? reviewBanner(s.notice) : '') +
       '<div class="reader-head"><h1>' + esc(s.title) + '</h1>' +
       '<p class="sub">' + esc(s.subtitle) + '</p>' +
       '<div class="meta-row"><span class="chip">' + s.chapters.length + ' ' + chaptersWord(s.chapters.length) + '</span>' +
@@ -1204,6 +1226,8 @@
     normAr: normAr, parseAyahQuery: parseAyahQuery, parseRef: parseRef, buildSearchIndex: buildIndex,
     warmSearchIndex: warmIndex, recentSearches: recentSearches, pushRecent: pushRecent, clearRecent: clearRecent,
     hlWords: hlWords, stageChips: stageChips, SURA_NAMES: SURA_NAMES, searchState: searchState,
+    reviewInfo: reviewInfo, isReviewSection: isReviewSection, reviewBadge: reviewBadge, reviewBanner: reviewBanner,
+    viewSections: viewSections, viewSection: viewSection,
     minutesText: minutesText, changeFont: changeFont, route: route, toastTimer: null,
     applyImmersion: applyImmersion, applyMood: applyMood, toggleImmersion: toggleImmersion,
     isImmersion: function () { return document.documentElement.getAttribute('data-immerse') === 'on'; }
@@ -2948,7 +2972,7 @@
         row('#/settings', 'الإعدادات', 'الوضع الليلي، حجم الخط، المدينة') +
       '</div>' +
       '<div class="panel"><h3>عن التطبيق</h3>' +
-        '<p>رسالة — الإصدار ' + R.CONFIG.version + '. ' + D.stories.length + ' قصة و' + totalChapters() + ' فصلًا في تسعة أقسام، مع مصادر لكل فصل وتنبيه على كل تفصيلة متداولة.</p>' +
+        '<p>رسالة — الإصدار ' + R.CONFIG.version + '. ' + D.stories.length + ' قصة و' + totalChapters() + ' فصلًا في ' + D.sections.length + ' قسمًا، مع مصادر لكل فصل وتنبيه على كل تفصيلة متداولة.</p>' +
         '<p>لا حسابات، ولا تتبّع، ولا إعلانات. كل ما تحفظه يبقى في ذاكرة جهازك.</p>' +
         '<p style="color:var(--ink-3);font-size:12px">تنبيه: التطبيق لا يُفتي. أسئلة الحلال والحرام تُحوَّل إلى أهل العلم.</p>' +
       '</div>' +
@@ -3208,7 +3232,7 @@
       catch (e) { fail++; lines.push('FAIL  ' + name + '  [error: ' + e.message + ']'); }
     }
 
-    test('sections = 9', function () { return { ok: D.sections.length === 9, detail: D.sections.length }; });
+    test('sections = 13', function () { return { ok: D.sections.length === 13, detail: D.sections.length }; });
     test('stories >= 20', function () { return { ok: D.stories.length >= 20, detail: D.stories.length }; });
     test('every story has chapters + sources', function () {
       var bad = [];
@@ -3254,11 +3278,11 @@
       var bad = D.roadmap.items.filter(function (x) { return !x.anchors || x.anchors.length < 5; }).length;
       return { ok: bad === 0, detail: bad + ' بلا مرساة' };
     });
-    test('chapters total = 453', function () {
+    test('chapters total = 542', function () {
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
-      return { ok: total === 453, detail: total };
+      return { ok: total === 542, detail: total };
     });
-    test('version = 1.26.0', function () { return { ok: R.CONFIG.version === '1.26.0' && D.meta.version === '1.26.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.27.0', function () { return { ok: R.CONFIG.version === '1.27.0' && D.meta.version === '1.27.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3714,7 +3738,7 @@
     test('sections: تسعة أقسام ولكل قسم قصص', function () {
       var ids = D.sections.map(function (x) { return x.id; });
       var each = ids.every(function (id) { return D.stories.some(function (st) { return st.section === id; }); });
-      return { ok: ids.length === 9 && each, detail: ids.join(',') };
+      return { ok: ids.length === 13 && each, detail: ids.join(',') };
     });
     test('women: خمس قصص في قسم «قصص النساء الصالحات»', function () {
       var w = D.stories.filter(function (x) { return x.section === 'women'; });
@@ -4066,7 +4090,7 @@
       var ok3 = R.recentSearches().length === 0;
       return { ok: ok1 && ok2 && ok3, detail: list.join(' / ') };
     });
-    test('بحث: فوري على 453 فصلًا (تحت ٥٠ م.ث للاستعلام)', function () {
+    test('بحث: فوري على 542 فصلًا (تحت ٥٠ م.ث للاستعلام)', function () {
       R.buildSearchIndex();
       var worst = 0, t0 = (window.performance && performance.now) ? performance.now() : Date.now();
       ['الصبر', 'مريم', 'الكهف 10', 'صحيح البخاري', 'الزهد', 'موسى'].forEach(function (q) {
@@ -4086,6 +4110,66 @@
       return { ok: v.indexOf('searchInput') > -1 && v.indexOf('searchFilters') > -1 && v.indexOf('stageFilters') > -1 &&
         chips.indexOf('التابعون وعصر السلف') > -1 && !!aw.stages && aw.stages.length === 3,
         detail: 'chips=' + (chips.split('fchip').length - 1) };
+    });
+    test('فقه: أربعة أقسام و26 قصة و89 فصلًا', function () {
+      var ids = ['fiqh-ibadat', 'fiqh-muamalat', 'fiqh-usra', 'fiqh-nawazil'];
+      var secsOk = ids.every(function (id) { return !!R.sectionById(id) && R.sectionById(id).review === true; });
+      var f = D.stories.filter(function (s) { return s.section.indexOf('fiqh-') === 0; });
+      var ch = f.reduce(function (a, s) { return a + s.chapters.length; }, 0);
+      return { ok: secsOk && f.length === 26 && ch === 89, detail: f.length + ' قصة / ' + ch + ' فصلًا' };
+    });
+    test('فقه: «ما لم يثبت» وتنبيه ومصادر في كل قصة', function () {
+      var f = D.stories.filter(function (s) { return s.section.indexOf('fiqh-') === 0; });
+      var noLast = f.filter(function (s) { return !s.chapters.some(function (c) { return c.title.indexOf('ما لم يثبت') > -1; }); });
+      var noNotice = f.filter(function (s) { return !s.notice || s.notice.length < 30; });
+      var badCh = f.filter(function (s) { return s.chapters.some(function (c) { return !c.sources.length || c.lessons.length < 2 || c.paragraphs.length < 2 || !c.scene || !c.mood; }); });
+      var noFatwa = f.filter(function (s) { return !/أهل العلم|فتوى/.test(s.notice); });
+      return { ok: noLast.length === 0 && noNotice.length === 0 && badCh.length === 0 && noFatwa.length === 0,
+        detail: 'بلا «ما لم يثبت» ' + noLast.length + ' / بلا تنبيه ' + noNotice.length + ' / فصول ناقصة ' + badCh.length };
+    });
+    test('فقه: شارة «قيد المراجعة العلمية» في كارت المحور وصفحة القسم وأول كل قصة', function () {
+      var badge = D.meta.fiqhReview.badge;
+      var list = R.viewSections();
+      var cardOk = list.indexOf(badge) > -1 && (list.split(badge).length - 1) >= 4;
+      var secOk = ['fiqh-ibadat', 'fiqh-muamalat', 'fiqh-usra', 'fiqh-nawazil'].every(function (id) {
+        var h = R.viewSection(id);
+        return h.indexOf(badge) > -1 && h.indexOf(D.meta.fiqhReview.notice) > -1;
+      });
+      var f = D.stories.filter(function (s) { return s.section.indexOf('fiqh-') === 0; });
+      var miss = f.filter(function (s) { var h = R.viewStory(s.id); return h.indexOf(badge) === -1; });
+      var firstOk = f.every(function (s) {
+        var h = R.viewStory(s.id);
+        return h.indexOf(badge) < h.indexOf('الفصول') && h.indexOf(badge) > -1;
+      });
+      return { ok: cardOk && secOk && miss.length === 0 && firstOk,
+        detail: 'كروت=' + (list.split(badge).length - 1) + ' / أقسام=' + (secOk ? 4 : 0) + ' / نواقص ' + miss.length };
+    });
+    test('فقه: نصّ الشارة من meta.fiqhReview وحده (مكان واحد)', function () {
+      var old = D.meta.fiqhReview.badge, oldNotice = D.meta.fiqhReview.notice;
+      D.meta.fiqhReview.badge = 'قيد المراجعة التجريبية';
+      D.meta.fiqhReview.notice = 'تنبيه تجريبي للاختبار.';
+      var card = R.viewSections(), sec = R.viewSection('fiqh-ibadat'), story = R.viewStory('fiqh-talaq');
+      var changed = card.indexOf('قيد المراجعة التجريبية') > -1 && sec.indexOf('تنبيه تجريبي للاختبار') > -1 &&
+        story.indexOf('قيد المراجعة التجريبية') > -1;
+      D.meta.fiqhReview.badge = old; D.meta.fiqhReview.notice = oldNotice;
+      var restored = R.viewSections().indexOf(old) > -1;
+      return { ok: changed && restored, detail: 'تغيّرت من مكان واحد=' + changed };
+    });
+    test('فقه: المحور مفتوح بالكامل للقراءة والبحث', function () {
+      var f = D.stories.filter(function (s) { return s.section.indexOf('fiqh-') === 0; });
+      var noRead = f.filter(function (s) { return !/viewReader/.test(String(R.viewReader)) || !R.viewReader(s.id, 0); });
+      var sec = R.viewSection('fiqh-ibadat');
+      var open = sec.indexOf('hidden') === -1 || sec.indexOf('secList') > -1;
+      var s1 = R.searchAll('التبرع بالأعضاء', {}), s2 = R.searchAll('البطاقات', {}), s3 = R.searchAll('الطلاق', {});
+      var hit = function (r, id) { return r.items.slice(0, 6).some(function (x) { return x.story.id === id; }); };
+      return { ok: noRead.length === 0 && open && hit(s1, 'fiqh-ada') && hit(s2, 'fiqh-bunuk') && hit(s3, 'fiqh-talaq'),
+        detail: 'قراءة=' + (f.length - noRead.length) + '/' + f.length + ' بحث=' + [hit(s1, 'fiqh-ada'), hit(s2, 'fiqh-bunuk'), hit(s3, 'fiqh-talaq')].join(',') };
+    });
+    test('فقه: البحث يجد قرارات المجامع والموضوعات', function () {
+      var a = R.searchAll('بطاقات الائتمان غير المغطاة', {}), b = R.searchAll('الجيلاتين', {}), c = R.searchAll('الحقوق المعنوية', {});
+      var has = function (r, id) { return r.items.some(function (x) { return x.story.id === id; }); };
+      return { ok: has(a, 'fiqh-bunuk') && has(b, 'fiqh-jilatin') && has(c, 'fiqh-milkiyya'),
+        detail: [has(a, 'fiqh-bunuk'), has(b, 'fiqh-jilatin'), has(c, 'fiqh-milkiyya')].join(',') };
     });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
@@ -4182,8 +4266,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.26.0', t.indexOf("resala-v1.26.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.25.0', false, e.message); }),
+        ok('sw cache version = resala-v1.27.0', t.indexOf("resala-v1.27.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.26.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),

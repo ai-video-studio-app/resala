@@ -319,6 +319,25 @@ button { font-family: inherit; }
 [data-theme="dark"] .sr-item.t3 .sr-badge { color: var(--gold-soft); }
 [data-theme="dark"] .sr-snip mark { background: color-mix(in srgb, var(--gold) 45%, transparent); color: #fff; }
 
+/* ---------- شارة «قيد المراجعة العلمية» ---------- */
+.review-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .2px;
+  padding: 3px 10px; border-radius: 20px; white-space: nowrap;
+  color: #7a4a12; background: color-mix(in srgb, var(--gold) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.review-banner {
+  display: flex; flex-direction: column; gap: 7px;
+  background: color-mix(in srgb, var(--gold) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line));
+  border-inline-start: 3px solid var(--gold);
+  border-radius: var(--radius-sm); padding: 11px 13px; margin: 0 0 12px;
+}
+.review-banner p { margin: 0; font-size: 12.5px; line-height: 1.75; color: var(--ink-2); }
+[data-theme="dark"] .review-badge { color: var(--gold-soft); }
+[data-theme="dark"] .review-banner { background: color-mix(in srgb, var(--gold) 12%, var(--surface)); }
+
 /* ---------- search ---------- */
 .searchbar {
   display: flex; align-items: center; gap: 8px;
