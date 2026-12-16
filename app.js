@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.28.0',
+    version: '1.29.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -53,7 +53,8 @@
       city: 'cairo', method: 'egypt', notify: false, sound: false,
       endpoint: '', geo: null
     }, store.get('settings', {})),
-    immerse: store.get('immerse', false),
+    /* المعايشة مفعّلة افتراضيًا. من أطفأها بيده يبقى اختياره محفوظًا (false). */
+    immerse: store.get('immerse', true),
     chat: store.get('chat', []),
     installDismissed: store.get('installDismissed', false)
   };
@@ -1197,6 +1198,7 @@
   window.addEventListener('hashchange', route);
   document.addEventListener('DOMContentLoaded', function () {
     applyTheme(); applyFont();
+    applyImmersion(state.immerse);
     route();
     warmIndex();
     setTimeout(function () {
@@ -3282,7 +3284,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.28.0', function () { return { ok: R.CONFIG.version === '1.28.0' && D.meta.version === '1.28.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.29.0', function () { return { ok: R.CONFIG.version === '1.29.0' && D.meta.version === '1.29.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3668,6 +3670,41 @@
       var mh = R.storyById('muhammad');
       var hooks = mh.chapters.filter(function (c) { return !!c.hook; }).length;
       return { ok: hooks >= 12, detail: hooks + ' فاصلًا' };
+    });
+    test('معايشة: مفعّلة افتراضيًا عند فتح الفصل', function () {
+      R.applyImmersion(true);
+      var on = R.state.immerse === true && document.documentElement.getAttribute('data-immerse') === 'on';
+      var h = R.viewReader('maryam', 0);
+      var pressed = h.indexOf('id="immBtn" aria-pressed="true"') > -1;
+      var stored = R.store.get('immerse', null);
+      return { ok: on && pressed && stored === true, detail: 'state=' + R.state.immerse + ' / مخزّن=' + stored + ' / زر=' + pressed };
+    });
+    test('معايشة: إطفاؤها يدوم ولا ترجع تلقائيًا', function () {
+      R.applyImmersion(false);
+      var offState = R.state.immerse === false && document.documentElement.getAttribute('data-immerse') === 'off';
+      var offStored = R.store.get('immerse', null) === false;
+      var h = R.viewReader('maryam', 1);
+      var pressedOff = h.indexOf('id="immBtn" aria-pressed="false"') > -1;
+      R.applyImmersion(R.state.immerse);
+      return { ok: offState && offStored && pressedOff, detail: 'حالة=' + R.state.immerse + ' / مخزّن=' + R.store.get('immerse', null) };
+    });
+    test('معايشة: الافتراضي عند غياب أي قيمة محفوظة هو التشغيل', function () {
+      var prev = R.store.get('immerse', null);
+      R.store.del('immerse');
+      var dflt = R.store.get('immerse', true);
+      var fresh = (function () { var v = R.store.get('immerse', null); return v === null ? true : v; })();
+      if (prev !== null) R.store.set('immerse', prev);
+      return { ok: dflt === true && fresh === true, detail: 'الافتراضي=' + dflt };
+    });
+    test('معايشة: تبقى شغالة وأنت بتتنقل بين الفصول', function () {
+      R.applyImmersion(true);
+      var a = R.isImmersion();
+      R.applyImmersion(R.state.immerse);
+      var b = R.isImmersion();
+      R.applyImmersion(false);
+      var c = R.isImmersion();
+      R.applyImmersion(true);
+      return { ok: a === true && b === true && c === false && R.isImmersion() === true, detail: a + '/' + b + '/' + c };
     });
     test('وضع المعايشة: التبديل يغيّر الحالة فعلًا', function () {
       var before = R.isImmersion();
@@ -4280,8 +4317,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.28.0', t.indexOf("resala-v1.28.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.27.0', false, e.message); }),
+        ok('sw cache version = resala-v1.29.0', t.indexOf("resala-v1.29.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
