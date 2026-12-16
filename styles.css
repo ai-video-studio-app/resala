@@ -283,6 +283,42 @@ button { font-family: inherit; }
 .chip.gold { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .chip.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
 
+/* ---------- نتائج البحث الذكي ---------- */
+.sr-item {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 12px 13px; box-shadow: var(--shadow-sm); margin-bottom: 9px;
+  border-inline-start: 3px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sr-item.t1 { border-inline-start-color: var(--accent); }
+.sr-item.t2 { border-inline-start-color: var(--emerald-300); }
+.sr-item.t3 { border-inline-start-color: var(--gold); }
+.sr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.sr-head h3 { font-size: 14.5px; margin: 0; color: var(--ink); }
+.sr-badge {
+  font-size: 10px; padding: 2px 8px; border-radius: 20px; white-space: nowrap;
+  background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.sr-item.t3 .sr-badge {
+  background: color-mix(in srgb, var(--gold) 14%, transparent); color: #8a6a24;
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+}
+.sr-item.t5 .sr-badge, .sr-item.t6 .sr-badge { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); }
+.sr-ch { font-size: 11.5px; color: var(--ink-3); margin-bottom: 3px; }
+.sr-snip {
+  font-family: var(--font-read); font-size: 15.5px; line-height: 1.85; color: var(--ink-2);
+  margin: 2px 0 8px;
+}
+.sr-snip mark {
+  background: color-mix(in srgb, var(--gold) 38%, transparent); color: var(--ink);
+  border-radius: 4px; padding: 0 2px; font-weight: 700;
+}
+.sr-ms { font-size: 11px; color: var(--ink-3); }
+.sr-open { text-decoration: none; }
+[data-theme="dark"] .sr-item { background: var(--surface); }
+[data-theme="dark"] .sr-item.t3 .sr-badge { color: var(--gold-soft); }
+[data-theme="dark"] .sr-snip mark { background: color-mix(in srgb, var(--gold) 45%, transparent); color: #fff; }
+
 /* ---------- search ---------- */
 .searchbar {
   display: flex; align-items: center; gap: 8px;

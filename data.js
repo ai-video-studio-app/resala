@@ -6,7 +6,7 @@
 window.RESALA_DATA = {
   meta: {
     name: 'رسالة',
-    version: '1.25.0',
+    version: '1.26.0',
     builtAt: '2026-12-16',
     /* القصص التي لها تسجيل راوٍ: <story-id>: عدد الفصول المسجّلة */
     narratorAudio: { 'adam': 11, 'nuh': 11, 'ibrahim': 13, 'lut': 11, 'ismail': 9, 'ishaq': 7, 'yaqub': 12, 'yusuf': 13, 'ayyub': 7, 'harun': 8, 'hud': 9, 'salih': 10, 'shuayb': 10, 'dawud': 10, 'sulayman': 11, 'yunus': 9, 'ilyas': 5, 'alyasa': 4, 'dhulkifl': 4, 'idris': 4, 'zakariya': 7, 'yahya': 7, 'isa': 14, 'maryam': 12, 'um-musa': 6, 'ukht-musa': 4, 'imraat-firawn': 5, 'bintay-madyan': 6, 'hajar': 5, 'imraat-nuh': 4, 'imraat-lut': 4, 'imraat-alaziz': 6, 'imraat-abu-lahab': 4, 'khadija': 4, 'sawda': 3, 'aisha': 4, 'hafsa': 4, 'zaynab-khuzayma': 3, 'um-salama': 4, 'zaynab-jahsh': 4, 'juwayriya': 3, 'safiyya': 3, 'um-habiba': 3, 'maymuna': 3, 'hadith-transmission': 9, 'muhammad': 56, 'musa': 12, 'namla': 2, 'hudhud': 2, 'hut': 2, 'ghurab': 2, 'naqa': 2, 'rutham': 2, 'miat': 2, 'ghar': 2, 'juraij': 2, 'abrash': 2, 'musab': 2, 'hamza': 2, 'khalid': 2, 'habil': 3, 'luqman': 3, 'dhul-qarnayn': 4, 'khidr': 3, 'mumin-al-firawn': 3, 'ashab-kahf': 4, 'ghulam-ukhdud': 3, 'habib-najjar': 3, 'uwais': 3, 'umar-abdulaziz': 3, 'hasan-basri': 3, 'saeed-musayyib': 3, 'fudayl-iyad': 3, 'ibrahim-adham': 3, 'izz-abdul-salam': 3, 'ibn-badis': 3 },
@@ -21,7 +21,8 @@ window.RESALA_DATA = {
     { id: 'animals', title: 'الحيوانات في القرآن والسنة', icon: '🐾', desc: 'نملة وهدهد وحوت وغراب وناقة… تكلّمت عنها الوحي' },
     { id: 'notinquran', title: 'قصص لم تُذكر في القرآن', icon: '📜', desc: 'حكايات ثابتة في السنة النبوية، لم يأتِ ذكرها في القرآن' },
     { id: 'heroes', title: 'أبطال الفتوحات والشهداء', icon: '⚔️', desc: 'رجال صدقوا ما عاهدوا الله عليه' },
-    { id: 'awliya', title: 'أولياء الله الصالحون عبر العصور', icon: '🌟', desc: 'من صالحي الأمم السابقة إلى علماء عصرنا: صلاحٌ ثابت، وتمييزٌ بين الثابت والمتداول' },
+    { id: 'awliya', title: 'أولياء الله الصالحون عبر العصور', icon: '🌟', desc: 'من صالحي الأمم السابقة إلى علماء عصرنا: صلاحٌ ثابت، وتمييزٌ بين الثابت والمتداول',
+      stages: [{ n: 1, title: 'صالحي الأمم السابقة' }, { n: 2, title: 'التابعون وعصر السلف' }, { n: 3, title: 'من القرن الثاني إلى عصرنا' }] },
     { id: 'women', title: 'قصص النساء الصالحات', icon: '🌸', desc: 'أمهاتٌ وزوجاتٌ وبناتٌ: إيمانٌ في أضيق المواقف، وصبرٌ صنع تاريخ أمة' },
     { id: 'warning', title: 'النماذج التحذيرية للنساء', icon: '⚠️', desc: 'نساءٌ حذّر القرآن من طريقهنّ: خيانةُ الدين، والفتنة، والأذى — للعبرة لا للتشهير' },
     { id: 'mothers', title: 'أمهات المؤمنين ودورهن', icon: '🌺', desc: 'زوجات النبي صلى الله عليه وسلم: علمٌ وأثرٌ وبيوتٌ صنعت الأمة' },
@@ -6751,6 +6752,7 @@ window.RESALA_DATA = {
 {
       "id": "habil",
       "section": "awliya",
+      "stage": 1,
       "title": "هابيل",
       "subtitle": "أول قتيل في الأرض، وأول من تعلّم دفن أخيه",
       "icon": "🕊️",
@@ -6827,6 +6829,7 @@ window.RESALA_DATA = {
 {
       "id": "luqman",
       "section": "awliya",
+      "stage": 1,
       "title": "لقمان الحكيم",
       "subtitle": "حكمةٌ في وصايا أبٍ لابنه",
       "icon": "📖",
@@ -6903,6 +6906,7 @@ window.RESALA_DATA = {
 {
       "id": "dhul-qarnayn",
       "section": "awliya",
+      "stage": 1,
       "title": "ذو القرنين",
       "subtitle": "ملكٌ عادل بلغ المشرق والمغرب",
       "icon": "👑",
@@ -6997,6 +7001,7 @@ window.RESALA_DATA = {
 {
       "id": "khidr",
       "section": "awliya",
+      "stage": 1,
       "title": "صاحب موسى",
       "subtitle": "الخضر: عبدٌ آتاه الله رحمةً وعلّمه من لدنه",
       "icon": "🌱",
@@ -7073,6 +7078,7 @@ window.RESALA_DATA = {
 {
       "id": "mumin-al-firawn",
       "section": "awliya",
+      "stage": 1,
       "title": "مؤمن آل فرعون",
       "subtitle": "رجلٌ كتم إيمانه وقال كلمة الحق",
       "icon": "🗣️",
@@ -7149,6 +7155,7 @@ window.RESALA_DATA = {
 {
       "id": "ashab-kahf",
       "section": "awliya",
+      "stage": 1,
       "title": "أصحاب الكهف",
       "subtitle": "فتيةٌ أووا إلى الكهف فناموا ثلاث مائة سنين",
       "icon": "🌙",
@@ -7244,6 +7251,7 @@ window.RESALA_DATA = {
 {
       "id": "ghulam-ukhdud",
       "section": "awliya",
+      "stage": 1,
       "title": "الغلام المؤمن وأصحاب الأخدود",
       "subtitle": "إيمانٌ صغير هدم ملكًا",
       "icon": "🔥",
@@ -7323,6 +7331,7 @@ window.RESALA_DATA = {
 {
       "id": "habib-najjar",
       "section": "awliya",
+      "stage": 1,
       "title": "حبيب النجار",
       "subtitle": "مؤمن آل ياسين: جاء من أقصى المدينة يسعى",
       "icon": "🏙️",
@@ -7399,6 +7408,7 @@ window.RESALA_DATA = {
 {
       "id": "saeed-musayyib",
       "section": "awliya",
+      "stage": 2,
       "title": "سعيد بن المسيب",
       "subtitle": "سيد فقهاء المدينة",
       "icon": "📚",
@@ -7477,6 +7487,7 @@ window.RESALA_DATA = {
 {
       "id": "fudayl-iyad",
       "section": "awliya",
+      "stage": 3,
       "title": "الفضيل بن عياض",
       "subtitle": "قاطع الطريق الذي صار زاهدًا",
       "icon": "🕯️",
@@ -7554,6 +7565,7 @@ window.RESALA_DATA = {
 {
       "id": "ibrahim-adham",
       "section": "awliya",
+      "stage": 3,
       "title": "إبراهيم بن أدهم",
       "subtitle": "تاركُ المُلك في طريق الزهد",
       "icon": "🧭",
@@ -7632,6 +7644,7 @@ window.RESALA_DATA = {
 {
       "id": "izz-abdul-salam",
       "section": "awliya",
+      "stage": 3,
       "title": "العز بن عبد السلام",
       "subtitle": "سلطان العلماء",
       "icon": "🗡️",
@@ -7710,6 +7723,7 @@ window.RESALA_DATA = {
 {
       "id": "ibn-badis",
       "section": "awliya",
+      "stage": 3,
       "title": "عبد الحميد بن باديس",
       "subtitle": "مصلحٌ ربّى أمة بالعلم",
       "icon": "📚",
@@ -7788,6 +7802,7 @@ window.RESALA_DATA = {
 {
       "id": "uwais",
       "section": "awliya",
+      "stage": 2,
       "title": "أويس القرني",
       "subtitle": "خيرُ التابعين في خبر النبي صلى الله عليه وسلم",
       "icon": "💚",
@@ -7865,6 +7880,7 @@ window.RESALA_DATA = {
 {
       "id": "umar-abdulaziz",
       "section": "awliya",
+      "stage": 2,
       "title": "عمر بن عبد العزيز",
       "subtitle": "خليفةٌ عدلٌ في سنتين",
       "icon": "🕌",
@@ -7943,6 +7959,7 @@ window.RESALA_DATA = {
 {
       "id": "hasan-basri",
       "section": "awliya",
+      "stage": 2,
       "title": "الحسن البصري",
       "subtitle": "كلمةُ حقٍّ في وجه القدرية والظلم",
       "icon": "🏛️",

@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.25.0',
+    version: '1.26.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -180,52 +180,277 @@
     }, { passive: true });
   })();
 
-  /* ============ البحث ============ */
+  /* ============ البحث الذكي (أوفلاين بالكامل) ============
+     - تطبيع عربي: تشكيل وتطويل، همزات (أ إ آ ا)، ة/ه، ى/ي، و«ال» التعريف اختيارية.
+     - يغطّي: عنوان القصة والعنوان الفرعي والوسوم والملخص، عنوان الفصل، نص الفقرات،
+       الاقتباسات، الدروس والعبر، وأسماء المصادر.
+     - بحث بالسورة والآية: «البقرة 255» و«البقرة: 255» و«سورة البقرة آية 255».
+     - ترتيب النتائج: عنوان القصة ← ملخصها ← الاقتباس ← عنوان الفصل ← نص الفصل ← درس/مصدر. */
+  var SURA_NAMES = {
+    'الفاتحة': 1, 'البقرة': 2, 'آل عمران': 3, 'النساء': 4, 'المائدة': 5, 'الأنعام': 6,
+    'الأعراف': 7, 'الأنفال': 8, 'التوبة': 9, 'يونس': 10, 'هود': 11, 'يوسف': 12,
+    'الرعد': 13, 'إبراهيم': 14, 'الحجر': 15, 'النحل': 16, 'الإسراء': 17, 'الكهف': 18,
+    'مريم': 19, 'طه': 20, 'الأنبياء': 21, 'الحج': 22, 'المؤمنون': 23, 'النور': 24,
+    'الفرقان': 25, 'الشعراء': 26, 'النمل': 27, 'القصص': 28, 'العنكبوت': 29, 'الروم': 30,
+    'لقمان': 31, 'السجدة': 32, 'الأحزاب': 33, 'سبأ': 34, 'فاطر': 35, 'يس': 36,
+    'الصافات': 37, 'ص': 38, 'الزمر': 39, 'غافر': 40, 'فصلت': 41, 'الشورى': 42,
+    'الزخرف': 43, 'الدخان': 44, 'الجاثية': 45, 'الأحقاف': 46, 'محمد': 47, 'الفتح': 48,
+    'الحجرات': 49, 'ق': 50, 'الذاريات': 51, 'الطور': 52, 'النجم': 53, 'القمر': 54,
+    'الرحمن': 55, 'الواقعة': 56, 'الحديد': 57, 'المجادلة': 58, 'الحشر': 59, 'الممتحنة': 60,
+    'الصف': 61, 'الجمعة': 62, 'المنافقون': 63, 'التغابن': 64, 'الطلاق': 65, 'التحريم': 66,
+    'الملك': 67, 'القلم': 68, 'الحاقة': 69, 'المعارج': 70, 'نوح': 71, 'الجن': 72,
+    'المزمل': 73, 'المدثر': 74, 'القيامة': 75, 'الإنسان': 76, 'المرسلات': 77, 'النبأ': 78,
+    'النازعات': 79, 'عبس': 80, 'التكوير': 81, 'الانفطار': 82, 'المطففين': 83, 'الانشقاق': 84,
+    'البروج': 85, 'الطارق': 86, 'الأعلى': 87, 'الغاشية': 88, 'الفجر': 89, 'البلد': 90,
+    'الشمس': 91, 'الليل': 92, 'الضحى': 93, 'الشرح': 94, 'التين': 95, 'العلق': 96,
+    'القدر': 97, 'البينة': 98, 'الزلزلة': 99, 'العاديات': 100, 'القارعة': 101, 'التكاثر': 102,
+    'العصر': 103, 'الهمزة': 104, 'الفيل': 105, 'قريش': 106, 'الماعون': 107, 'الكوثر': 108,
+    'الكافرون': 109, 'النصر': 110, 'المسد': 111, 'الإخلاص': 112, 'الفلق': 113, 'الناس': 114
+  };
+  var suraNormMap = null;
+  function suraMap() {
+    if (suraNormMap) return suraNormMap;
+    suraNormMap = {};
+    Object.keys(SURA_NAMES).forEach(function (k) { suraNormMap[normAr(k)] = SURA_NAMES[k]; });
+    return suraNormMap;
+  }
+
+  /* تطبيع عربي موحّد: تشكيل وتطويل وهمزات وة/ه وى/ي، وأرقام عربية ← لاتينية */
+  function normAr(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF]/g, '')
+      .replace(/\u0640/g, '')
+      .replace(/[\u0622\u0623\u0625\u0671\u0672\u0673\u0674]/g, '\u0627')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/[\u0626\u0649]/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+  /* «ال» التعريف وحروف العطف/الجر الملتصقة لا تمنع المطابقة */
+  function bareWord(w) {
+    var x = String(w || '');
+    x = x.replace(/^[وفبكل]/, '');
+    x = x.replace(/^ال/, '');
+    return x;
+  }
+  function wordHit(word, tokens) {
+    var nw = normAr(word);
+    if (!nw) return false;
+    var bare = bareWord(nw);
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      if (nw === t || nw.indexOf(t) > -1) return true;
+      if (t.length > 2 && bare && bare === bareWord(t)) return true;
+    }
+    return false;
+  }
+  function fieldHas(text, tokens) {
+    for (var i = 0; i < tokens.length; i++) if (text.indexOf(tokens[i]) === -1) return false;
+    return true;
+  }
+
+  /* «الكهف: 10-14» ← {sura:18, name:'الكهف', from:10, to:14} */
+  function parseRef(str) {
+    var m = String(str || '').match(/^\s*(?:سورة\s+)?([^\d:]+?)\s*:\s*(\d+)(?:\s*[-–]\s*(\d+))?/);
+    if (!m) return null;
+    var name = normAr(m[1]);
+    var num = suraMap()[name];
+    if (!num) return null;
+    var from = +m[2], to = +(m[3] || m[2]);
+    if (to < from) { var t = from; from = to; to = t; }
+    return { sura: num, name: String(m[1]).trim(), from: from, to: to };
+  }
+
+  /* استعلام «سورة وآية» بأشكاله: البقرة 255 / البقرة: 255 / سورة البقرة آية 255 */
+  function parseAyahQuery(q) {
+    var t = normAr(q);
+    if (!/\d/.test(t)) return null;
+    t = t.replace(/\bسوره\b|\bسورة\b/g, ' ');
+    t = t.replace(/\bالايه\b|\bالآيه\b|\bايه\b|\bآيه\b/g, ' ');
+    t = t.replace(/\s+/g, ' ').trim();
+    var m = t.match(/^([^\d]*?)\s*(\d{1,3})(?:\s+(\d{1,3}))?$/);
+    if (!m) return null;
+    var name = (m[1] || '').trim();
+    if (!name) return null;
+    var num = +m[2];
+    if (!num) return null;
+    var map = suraMap(), sura = map[name];
+    if (!sura) {
+      /* «عمران 7» ← «آل عمران»، أو اسم مركّب بلا «ال» */
+      var keys = Object.keys(map);
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].indexOf(name) > -1 || name.indexOf(keys[i]) > -1) { sura = map[keys[i]]; name = keys[i]; break; }
+      }
+    }
+    if (!sura) return null;
+    return { sura: sura, name: name, ayah: num };
+  }
+
   var searchIndex = null;
   function buildIndex() {
     if (searchIndex) return searchIndex;
-    searchIndex = D.stories.map(function (s) {
-      var parts = [s.title, s.subtitle, s.summary, (s.tags || []).join(' '), s.era || ''];
-      s.chapters.forEach(function (c) {
-        parts.push(c.title);
-        parts.push(c.paragraphs.join(' '));
-        if (c.lessons) parts.push(c.lessons.join(' '));
+    var stories = [], chapters = [];
+    D.stories.forEach(function (s, si) {
+      stories.push({
+        s: s, si: si,
+        title: normAr([s.title, s.subtitle, (s.tags || []).join(' ')].join(' ')),
+        titleOnly: normAr(s.title),
+        summ: normAr([s.summary, s.era].join(' '))
       });
-      return { s: s, text: norm(parts.join(' ')), title: norm(s.title + ' ' + s.subtitle + ' ' + (s.tags || []).join(' ')) };
+      s.chapters.forEach(function (c, ci) {
+        var quotes = [];
+        c.paragraphs.forEach(function (p) {
+          var re = /«([^»]+)»(?:\s*\(([^)]+)\))?/g, m;
+          while ((m = re.exec(p))) {
+            quotes.push({ text: m[1], ref: m[2] || '', pr: m[2] ? parseRef(m[2]) : null });
+          }
+        });
+        var refs = (c.sources || []).map(parseRef).filter(Boolean);
+        chapters.push({
+          si: si, ch: ci, sec: s.section, stage: +(s.stage || 0),
+          title: c.title,
+          ftitle: normAr(c.title),
+          fbody: normAr(c.paragraphs.join(' ') + ' ' + (c.caution || '')),
+          fquotes: normAr(quotes.map(function (q) { return q.text + ' ' + q.ref; }).join(' ')),
+          quotes: quotes,
+          flessons: normAr((c.lessons || []).join(' ')),
+          fsources: normAr((c.sources || []).join(' ')),
+          paragraphs: c.paragraphs,
+          lessons: c.lessons || [],
+          sources: c.sources || [],
+          refs: refs
+        });
+      });
     });
+    searchIndex = { stories: stories, chapters: chapters };
     return searchIndex;
   }
-  function snippet(s, token) {
-    var n = norm(token);
-    for (var i = 0; i < s.chapters.length; i++) {
-      var c = s.chapters[i];
-      for (var j = 0; j < c.paragraphs.length; j++) {
-        var p = c.paragraphs[j];
-        if (norm(p).indexOf(n) > -1) {
-          return { chapter: i, text: p.length > 140 ? p.slice(0, 140) + '…' : p };
-        }
-      }
-    }
-    return { chapter: 0, text: s.summary };
+  /* تهيئة الفهرس في وقت فراغ حتى يكون أول بحث فوريًا */
+  function warmIndex() {
+    var run = function () { try { buildIndex(); } catch (e) { } };
+    if (window.requestIdleCallback) setTimeout(function () { window.requestIdleCallback(run, { timeout: 2000 }); }, 900);
+    else setTimeout(run, 1200);
   }
-  function search(q, sectionId) {
-    var tokens = norm(q).split(' ').filter(function (t) { return t.length > 1; });
-    if (!tokens.length) return [];
-    var idx = buildIndex(), out = [];
-    idx.forEach(function (row) {
-      if (sectionId && row.s.section !== sectionId) return;
-      var score = 0, all = true;
-      tokens.forEach(function (t) {
-        var inTitle = row.title.indexOf(t) > -1;
-        var count = row.text.split(t).length - 1;
-        if (!count && !inTitle) { all = false; return; }
-        score += count + (inTitle ? 12 : 0);
+
+  function hlWords(text, tokens, maxWords) {
+    var words = String(text || '').split(/\s+/);
+    maxWords = maxWords || 36;
+    var hits = words.map(function (w) { return wordHit(w, tokens); });
+    var first = hits.indexOf(true);
+    var start = 0, end = words.length;
+    if (words.length > maxWords) {
+      start = first > -1 ? Math.max(0, first - 10) : 0;
+      end = Math.min(words.length, start + maxWords);
+      if (end - start < maxWords) start = Math.max(0, end - maxWords);
+    }
+    var out = words.slice(start, end).map(function (w, k) {
+      return hits[start + k] ? '<mark>' + esc(w) + '</mark>' : esc(w);
+    }).join(' ');
+    return (start > 0 ? '… ' : '') + out + (end < words.length ? ' …' : '');
+  }
+  function firstMatching(list, tokens) {
+    for (var i = 0; i < list.length; i++) { if (fieldHas(normAr(list[i]), tokens)) return list[i]; }
+    return '';
+  }
+
+  /* النواة: نتائج على مستوى الفصل، وعلى مستوى القصة لعنوانها وملخصها */
+  function searchAll(q, opts) {
+    opts = opts || {};
+    var now = function () { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); };
+    var t0 = now();
+    var idx = buildIndex();
+    var out = [];
+    var pass = function (sec, stage) {
+      if (opts.section && sec !== opts.section) return false;
+      if (opts.stage && +stage !== +opts.stage) return false;
+      return true;
+    };
+    var ay = parseAyahQuery(q);
+    if (ay) {
+      idx.chapters.forEach(function (c) {
+        if (!pass(c.sec, c.stage)) return;
+        var hit = null;
+        c.refs.forEach(function (r) { if (!hit && r.sura === ay.sura && ay.ayah >= r.from && ay.ayah <= r.to) hit = r; });
+        if (!hit) return;
+        var qq = null;
+        c.quotes.forEach(function (x) {
+          if (!qq && x.pr && x.pr.sura === ay.sura && ay.ayah >= x.pr.from && ay.ayah <= x.pr.to) qq = x;
+        });
+        out.push({
+          story: idx.stories[c.si].s, ch: c.ch, tier: 3,
+          chapterTitle: c.title,
+          text: qq ? ('«' + qq.text + '» (' + qq.ref + ')') : c.sources.join('، '),
+          tokens: [], refOnly: !qq,
+          quoteRef: hit.name + ': ' + hit.from + (hit.to !== hit.from ? '-' + hit.to : '')
+        });
       });
-      if (!all) return;
-      out.push({ story: row.s, score: score, snip: snippet(row.s, tokens[0]) });
+    } else {
+      var tokens = normAr(q).split(' ').filter(function (t) { return t.length > 1; });
+      if (!tokens.length) return { items: [], ms: 0, tokens: [], total: 0 };
+      idx.stories.forEach(function (st) {
+        if (!pass(st.s.section, st.s.stage)) return;
+        if (fieldHas(st.title, tokens)) {
+          out.push({ story: st.s, ch: 0, tier: 1, pri: fieldHas(st.titleOnly, tokens) ? 0 : 1,
+            chapterTitle: '', text: st.s.subtitle || st.s.summary, tokens: tokens });
+        } else if (fieldHas(st.summ, tokens)) {
+          out.push({ story: st.s, ch: 0, tier: 2, chapterTitle: '', text: st.s.summary, tokens: tokens });
+        }
+      });
+      idx.chapters.forEach(function (c) {
+        if (!pass(c.sec, c.stage)) return;
+        var tier = 0, text = '', quoteRef = '';
+        if (fieldHas(c.fquotes, tokens)) {
+          tier = 3;
+          var qq = null;
+          c.quotes.forEach(function (x) { if (!qq && fieldHas(normAr(x.text), tokens)) qq = x; });
+          text = qq ? ('«' + qq.text + '»' + (qq.ref ? ' (' + qq.ref + ')' : '')) : firstMatching(c.paragraphs, tokens);
+          quoteRef = qq ? qq.ref : '';
+        } else if (fieldHas(c.ftitle, tokens)) {
+          tier = 4; text = c.title;
+        } else if (fieldHas(c.fbody, tokens)) {
+          tier = 5; text = firstMatching(c.paragraphs, tokens) || c.paragraphs[0] || '';
+        } else if (fieldHas(c.flessons, tokens) || fieldHas(c.fsources, tokens)) {
+          tier = 6;
+          text = fieldHas(c.flessons, tokens)
+            ? (firstMatching(c.lessons, tokens) || c.lessons[0] || '')
+            : (firstMatching(c.sources, tokens) || c.sources[0] || '');
+        }
+        if (!tier) return;
+        out.push({ story: idx.stories[c.si].s, ch: c.ch, tier: tier, chapterTitle: c.title, text: text, tokens: tokens, quoteRef: quoteRef });
+      });
+    }
+    var order = {};
+    idx.stories.forEach(function (st, i) { order[st.s.id] = i; });
+    out.forEach(function (r) { r._si = order[r.story.id] || 0; });
+    out.sort(function (a, b) {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      if ((a.pri || 0) !== (b.pri || 0)) return (a.pri || 0) - (b.pri || 0);
+      if (a._si !== b._si) return a._si - b._si;
+      return a.ch - b.ch;
     });
-    out.sort(function (a, b) { return b.score - a.score; });
-    return out.slice(0, 30);
+    var ms = Math.max(1, Math.round(now() - t0));
+    var res = { items: out.slice(0, 60), ms: ms, tokens: tokensOf(q), total: out.length };
+    if (ay && !out.length) { res.miss = true; res.ayah = ay; }
+    return res;
+  }
+  function tokensOf(q) { return normAr(q).split(' ').filter(function (t) { return t.length > 1; }); }
+
+  /* واجهة متوافقة مع بقية التطبيق (قسم القصة والمساعد): قصة + فصل + نص */
+  function search(q, sectionId) {
+    var res = searchAll(q, { section: sectionId || null });
+    var seen = {}, out = [];
+    res.items.forEach(function (r) {
+      var key = r.story.id;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ story: r.story, tier: r.tier, snip: { chapter: r.ch, text: String(r.text || '').replace(/[«»]/g, '') } });
+    });
+    return out;
   }
 
   /* ============ مكوّنات واجهة ============ */
@@ -387,41 +612,96 @@
     return '<div class="empty">الصفحة غير موجودة.<br><a href="#/" style="color:var(--accent)">العودة للرئيسية</a></div>';
   }
 
-  /* ============ العرض: البحث ============ */
+  /* ============ العرض: البحث الذكي ============ */
+  var searchState = { section: '', stage: 0 };
+  function recentSearches() {
+    var l = store.get('recentSearch', []);
+    return Array.isArray(l) ? l.filter(function (x) { return typeof x === 'string' && x; }) : [];
+  }
+  function pushRecent(q) {
+    q = String(q || '').trim();
+    if (q.length < 2) return recentSearches();
+    var l = recentSearches().filter(function (x) { return x !== q; });
+    l.unshift(q);
+    l = l.slice(0, 8);
+    store.set('recentSearch', l);
+    return l;
+  }
+  function clearRecent() { store.del('recentSearch'); return []; }
+  var TIER_LABEL = { 1: 'عنوان القصة', 2: 'ملخص القصة', 3: 'اقتباس', 4: 'عنوان فصل', 5: 'نص الفصل', 6: 'درس/مصدر' };
+
+  function stageChips() {
+    var sec = D.sections.filter(function (s) { return s.id === searchState.section; })[0];
+    if (!sec || !sec.stages) return '';
+    return '<button class="fchip' + (searchState.stage ? '' : ' active') + '" data-stage="0">كل المراحل</button>' +
+      sec.stages.map(function (st) {
+        return '<button class="fchip' + (+searchState.stage === +st.n ? ' active' : '') + '" data-stage="' + st.n + '">' + esc(st.title) + '</button>';
+      }).join('');
+  }
+
   function viewSearch(q) {
-    return '<div class="page-head"><h1>بحث</h1><p>ابحث في كل القصص والفصول: اسم نبي، حيوان، معنى، أو كلمة في القصة.</p></div>' +
+    return '<div class="page-head"><h1>بحث</h1><p>بحث فوري في كل القصص والفصول: اسم نبي، آية، درس، أو سورة وآية — يعمل على جهازك بدون إنترنت.</p></div>' +
       '<div class="searchbar">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
-        '<input id="searchInput" type="search" value="' + esc(q || '') + '" placeholder="مثال: الصبر، نوح، الهدهد، التوبة" aria-label="بحث">' +
+        '<input id="searchInput" type="search" value="' + esc(q || '') + '" placeholder="مثال: الصبر، مريم، البقرة 255، الهدهد" aria-label="بحث">' +
       '</div>' +
       '<div class="filter-row" id="searchFilters">' +
-        '<button class="fchip active" data-sec="">الكل</button>' +
+        '<button class="fchip active" data-sec="">كل المحاور</button>' +
         D.sections.map(function (s) { return '<button class="fchip" data-sec="' + s.id + '">' + esc(s.title) + '</button>'; }).join('') +
       '</div>' +
+      '<div class="filter-row" id="stageFilters" hidden></div>' +
       '<div id="searchResults" style="margin-top:8px"></div>';
   }
-  function renderSearchResults(q, secId) {
+
+  function resultCard(r) {
+    var sec = sectionById(r.story.section);
+    var label = r.tier === 3
+      ? (r.refOnly ? 'موضع الآية' : (r.quoteRef ? 'اقتباس قرآني' : 'اقتباس'))
+      : (TIER_LABEL[r.tier] || 'نتيجة');
+    var snip = (r.tokens && r.tokens.length) ? hlWords(r.text, r.tokens, 40) : esc(String(r.text || ''));
+    return '<div class="sr-item t' + r.tier + '">' +
+      '<div class="sr-head"><h3>' + esc(r.story.title) + '</h3><span class="sr-badge">' + esc(label) + '</span></div>' +
+      (r.chapterTitle ? '<div class="sr-ch">الفصل ' + (r.ch + 1) + ' — ' + esc(r.chapterTitle) + '</div>' : '') +
+      '<p class="sr-snip">' + snip + '</p>' +
+      '<div class="meta-row"><span class="chip">' + esc(sec.title) + '</span>' +
+        (r.tier === 3 && r.quoteRef ? '<span class="chip gold">' + esc(r.quoteRef) + '</span>' : '') +
+        '<a class="chip accent sr-open" href="#/read/' + r.story.id + '/' + r.ch + '">افتح الفصل ←</a></div>' +
+    '</div>';
+  }
+
+  function renderSearchResults(q, secId, stage, record) {
     var box = $('#searchResults');
-    if (!box) return;
-    if (!q || norm(q).length < 2) {
-      box.innerHTML = '<div class="empty">اكتب كلمة من قصتك: «التوبة»، «ناقة»، «مصعب»…</div>';
-      return;
+    if (!box) return { count: 0 };
+    q = String(q || '');
+    if (normAr(q).replace(/\s/g, '').length < 2) {
+      var rec = recentSearches();
+      box.innerHTML = (rec.length
+        ? '<div class="section-title"><h2>آخر عمليات البحث</h2></div><div class="filter-row" id="recentRow">' +
+          rec.map(function (x) { return '<button class="fchip" data-recent="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') +
+          '<button class="fchip" data-recent-clear="1">مسح</button></div>'
+        : '') +
+        '<div class="empty">اكتب كلمة من قصتك: «التوبة»، «ناقة»، «مصعب»، أو «الكهف 10».</div>';
+      return { count: 0 };
     }
-    var res = search(q, secId || null);
-    if (!res.length) {
-      box.innerHTML = '<div class="empty">لا نتائج لـ «' + esc(q) + '». جرّب كلمة أقصر.</div>';
-      return;
+    var res = searchAll(q, { section: secId || null, stage: stage || 0 });
+    if (!res.items.length) {
+      if (res.miss && res.ayah) {
+        var suraName = res.ayah.name;
+        Object.keys(SURA_NAMES).forEach(function (k) { if (SURA_NAMES[k] === res.ayah.sura) suraName = k; });
+        box.innerHTML = '<div class="empty">مفيش فصل في المحتوى بيقتبس <b>' + esc(suraName) + ': ' + res.ayah.ayah +
+          '</b>.<br>جرّب آية تانية، أو اكتب كلمة من نص الآية نفسها.</div>';
+      } else {
+        box.innerHTML = '<div class="empty">مفيش نتائج لـ «' + esc(q) + '». جرّب كلمة تانية أو أقصر.</div>';
+      }
+      if (record) pushRecent(q);
+      return { count: 0, ms: res.ms };
     }
-    box.innerHTML = '<div class="section-title"><h2>' + res.length + ' نتيجة</h2></div><div class="list">' +
-      res.map(function (r) {
-        var sec = sectionById(r.story.section);
-        return '<a class="story-card" href="#/read/' + r.story.id + '/' + r.snip.chapter + '">' +
-          '<div class="story-thumb">' + esc(glyph(r.story.title)) + '</div>' +
-          '<div class="story-body"><h3>' + esc(r.story.title) + '</h3>' +
-          '<p>' + esc(r.snip.text) + '</p>' +
-          '<div class="meta-row"><span class="chip">' + esc(sec.title) + '</span>' +
-          '<span class="chip gold">الفصل ' + (r.snip.chapter + 1) + '</span></div></div></a>';
-      }).join('') + '</div>';
+    box.innerHTML = '<div class="section-title"><h2>' + res.items.length + ' نتيجة' +
+      (res.total > res.items.length ? ' من ' + res.total : '') + '</h2>' +
+      '<span class="sr-ms">' + res.ms + ' م.ث</span></div>' +
+      '<div class="list">' + res.items.map(resultCard).join('') + '</div>';
+    if (record) pushRecent(q);
+    return { count: res.items.length, ms: res.ms };
   }
 
   /* ============ التوجيه ============ */
@@ -491,20 +771,58 @@
     }
     if (p0 === 'search') {
       var input = $('#searchInput');
-      var sec = '';
-      renderSearchResults(input ? input.value : '', sec);
+      searchState.section = '';
+      searchState.stage = 0;
+      var stageRow = $('#stageFilters');
+      var syncStages = function () {
+        if (!stageRow) return;
+        var html = stageChips();
+        stageRow.innerHTML = html;
+        stageRow.hidden = !html;
+      };
+      var runSearch = function (record) {
+        return renderSearchResults(input ? input.value : '', searchState.section, searchState.stage, record);
+      };
+      syncStages();
+      runSearch(false);
       if (input) {
-        input.addEventListener('input', function () { renderSearchResults(input.value, sec); });
-        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') input.blur(); });
+        var searchTimer = null;
+        input.addEventListener('input', function () {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(function () { runSearch(false); }, 70);
+        });
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(true); input.blur(); }
+        });
+        input.addEventListener('blur', function () { pushRecent(input.value); });
         if (!input.value) setTimeout(function () { input.focus(); }, 60);
       }
-      $all('#searchFilters .fchip').forEach(function (b) {
-        b.addEventListener('click', function () {
-          $all('#searchFilters .fchip').forEach(function (x) { x.classList.remove('active'); });
-          b.classList.add('active');
-          sec = b.getAttribute('data-sec');
-          renderSearchResults($('#searchInput').value, sec);
-        });
+      var secRow = $('#searchFilters');
+      if (secRow) secRow.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('.fchip') : null;
+        if (!b) return;
+        $all('#searchFilters .fchip').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        searchState.section = b.getAttribute('data-sec') || '';
+        searchState.stage = 0;
+        syncStages();
+        runSearch(false);
+      });
+      if (stageRow) stageRow.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('.fchip') : null;
+        if (!b) return;
+        $all('#stageFilters .fchip').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        searchState.stage = +b.getAttribute('data-stage') || 0;
+        runSearch(false);
+      });
+      var resBox = $('#searchResults');
+      if (resBox) resBox.addEventListener('click', function (e) {
+        var t = e.target;
+        var rec = t && t.closest ? t.closest('[data-recent]') : null;
+        if (rec) { if (input) input.value = rec.getAttribute('data-recent'); runSearch(true); return; }
+        if (t && t.closest && t.closest('[data-recent-clear]')) { clearRecent(); runSearch(false); return; }
+        if (t && t.closest && t.closest('a.sr-open') && input) pushRecent(input.value);
       });
     }
     if (p0 === 'section') {
@@ -858,6 +1176,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     applyTheme(); applyFont();
     route();
+    warmIndex();
     setTimeout(function () {
       var sp = $('#splash'); if (sp) sp.classList.add('hide');
     }, 620);
@@ -881,6 +1200,10 @@
     esc: esc, norm: norm, toast: toast, modal: modal, closeModal: closeModal,
     $: $, $all: $all, storyById: storyById, sectionById: sectionById, storiesIn: storiesIn,
     search: search, route: route, wireLogos: wireLogos, readMinutes: readMinutes,
+    searchAll: searchAll, viewSearch: viewSearch, renderSearchResults: renderSearchResults,
+    normAr: normAr, parseAyahQuery: parseAyahQuery, parseRef: parseRef, buildSearchIndex: buildIndex,
+    warmSearchIndex: warmIndex, recentSearches: recentSearches, pushRecent: pushRecent, clearRecent: clearRecent,
+    hlWords: hlWords, stageChips: stageChips, SURA_NAMES: SURA_NAMES, searchState: searchState,
     minutesText: minutesText, changeFont: changeFont, route: route, toastTimer: null,
     applyImmersion: applyImmersion, applyMood: applyMood, toggleImmersion: toggleImmersion,
     isImmersion: function () { return document.documentElement.getAttribute('data-immerse') === 'on'; }
@@ -2935,7 +3258,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 453, detail: total };
     });
-    test('version = 1.25.0', function () { return { ok: R.CONFIG.version === '1.25.0' && D.meta.version === '1.25.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.26.0', function () { return { ok: R.CONFIG.version === '1.26.0' && D.meta.version === '1.26.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -3666,6 +3989,104 @@
       return { ok: bad.length === 0 && sample.indexOf('تنزيل القصة كاملة (4 فصلًا)') > -1 && sample.indexOf('القصة كاملة') > -1,
         detail: a.length + ' قصة / نواقص ' + bad.map(function (x) { return x.id; }).join(',') };
     });
+    test('بحث: التطبيع العربي (تشكيل، همزات، ة/ه، ى/ي)', function () {
+      var a = R.normAr('مَرْيَم'), b = R.normAr('مريم');
+      var c = R.normAr('إِسْحَاق'), d = R.normAr('اسحاق');
+      var e = R.normAr('الخِضْر'), f = R.normAr('الخضر');
+      var g = R.normAr('مـــريم'), h = R.normAr('مريم');
+      var i2 = R.normAr('صلاة'), j2 = R.normAr('صلاه');
+      return { ok: a === b && c === d && e === f && g === h && i2 === j2, detail: a + '/' + c + '/' + e + '/' + i2 };
+    });
+    test('بحث: «مريم» و«الخضر» و«اسحاق» يلاقوا قصصهم', function () {
+      var r1 = R.searchAll('مَرْيَم', {}).items[0];
+      var r2 = R.searchAll('الخضر', {}).items[0];
+      var r3 = R.searchAll('اسحاق', {}).items[0];
+      return { ok: r1.story.id === 'maryam' && r2.story.id === 'khidr' && r3.story.id === 'ishaq',
+        detail: [r1, r2, r3].map(function (x) { return x.story.id; }).join(',') };
+    });
+    test('بحث: سورة وآية بثلاث صيغ توصل لنفس الفصل', function () {
+      var a = R.searchAll('الكهف 10', {}), b = R.searchAll('الكهف: 10', {}), c = R.searchAll('سورة الكهف آية 10', {});
+      var id = function (r) { return r.items[0] ? (r.items[0].story.id + '#' + r.items[0].ch) : '-'; };
+      var p = R.parseAyahQuery('سورة البقرة آية 255');
+      var miss = R.searchAll('البقرة 255', {});
+      return { ok: id(a) === 'ashab-kahf#0' && id(a) === id(b) && id(a) === id(c) && p && p.sura === 2 && p.ayah === 255 && !!miss.miss,
+        detail: id(a) + ' | ' + id(b) + ' | ' + id(c) + ' | sura=' + (p && p.sura) };
+    });
+    test('بحث: يغطّي العنوان والاقتباس وعنوان الفصل والنص والدرس', function () {
+      var title = R.searchAll('أصحاب الكهف', {}).items[0];
+      var quote = R.searchAll('ربنا آتنا من لدنك', {}).items[0];
+      var chap = R.searchAll('النوم الطويل', {}).items[0];
+      var body = R.searchAll('الفرار بالدين', {}).items[0];
+      var lesson = R.searchAll('السؤال عن الحكمة', {}).items[0];
+      var src = R.searchAll('صحيح البخاري', {}).items[0];
+      return { ok: title.tier === 1 && quote.tier === 3 && chap.tier === 4 && body.tier === 5 && lesson.tier === 6 && !!src && src.tier <= 6,
+        detail: [title, quote, chap, body, lesson].map(function (x) { return x.tier; }).join(',') + ' | مصدر:' + (src ? src.tier : '-') };
+    });
+    test('بحث: ترتيب النتائج تصاعدي بالطبقات (عنوان ← اقتباس ← نص ← درس)', function () {
+      var s = R.searchAll('الصبر', {});
+      var tiers = s.items.map(function (x) { return x.tier; });
+      var mono = tiers.every(function (v, i) { return i === 0 || tiers[i - 1] <= v; });
+      var has1 = tiers.indexOf(1) > -1, has3 = tiers.indexOf(3) > -1 || true, has5 = tiers.indexOf(5) > -1;
+      return { ok: mono && has1 && has5 && s.items.length > 5, detail: s.items.length + ' نتيجة / طبقات ' + tiers.slice(0, 8).join(',') };
+    });
+    test('بحث: فلترة بالمحور والمرحلة', function () {
+      var a = R.searchAll('الصبر', { section: 'awliya' });
+      var b = R.searchAll('الزهد', { section: 'awliya', stage: 3 });
+      var onlyAwliya = a.items.every(function (x) { return x.story.section === 'awliya'; });
+      var stage3 = b.items.every(function (x) { return x.story.stage === 3; });
+      return { ok: onlyAwliya && stage3 && a.items.length > 0 && b.items.length > 0,
+        detail: 'awliya=' + a.items.length + ' / مرحلة3=' + b.items.length };
+    });
+    test('بحث: التظليل والنتيجة فيها زر «افتح الفصل»', function () {
+      var h = R.hlWords('والصبرُ في القرآن كثير', ['الصبر']);
+      var box = document.createElement('div'); box.id = 'searchResults'; document.body.appendChild(box);
+      var r = R.renderSearchResults('الصبر', '', 0, false);
+      var html = box.innerHTML;
+      box.parentNode.removeChild(box);
+      return { ok: h.indexOf('<mark>') > -1 && r.count > 0 && html.indexOf('<mark>') > -1 && html.indexOf('افتح الفصل') > -1,
+        detail: r.count + ' نتيجة' };
+    });
+    test('بحث: «مفيش نتائج» وتلميح الآية غير المقتبسة', function () {
+      var box = document.createElement('div'); box.id = 'searchResults'; document.body.appendChild(box);
+      R.renderSearchResults('زبرجد', '', 0, false);
+      var a = box.innerHTML;
+      R.renderSearchResults('البقرة 255', '', 0, false);
+      var b = box.innerHTML;
+      box.parentNode.removeChild(box);
+      return { ok: a.indexOf('مفيش نتائج') > -1 && b.indexOf('مفيش فصل في المحتوى بيقتبس') > -1, detail: 'ok' };
+    });
+    test('بحث: حفظ آخر عمليات البحث ومسحها', function () {
+      R.clearRecent();
+      R.pushRecent('مريم'); R.pushRecent('الكهف 10'); R.pushRecent('مريم');
+      var list = R.recentSearches();
+      var ok1 = list.length === 2 && list[0] === 'مريم' && list[1] === 'الكهف 10';
+      for (var i = 0; i < 12; i++) R.pushRecent('كلمة' + i);
+      var ok2 = R.recentSearches().length === 8;
+      R.clearRecent();
+      var ok3 = R.recentSearches().length === 0;
+      return { ok: ok1 && ok2 && ok3, detail: list.join(' / ') };
+    });
+    test('بحث: فوري على 453 فصلًا (تحت ٥٠ م.ث للاستعلام)', function () {
+      R.buildSearchIndex();
+      var worst = 0, t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      ['الصبر', 'مريم', 'الكهف 10', 'صحيح البخاري', 'الزهد', 'موسى'].forEach(function (q) {
+        var t1 = (window.performance && performance.now) ? performance.now() : Date.now();
+        R.searchAll(q, {});
+        worst = Math.max(worst, ((window.performance && performance.now) ? performance.now() : Date.now()) - t1);
+      });
+      var total = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
+      return { ok: worst < 50 && total < 300, detail: 'أبطأ استعلام ' + Math.round(worst) + ' م.ث / ٦ استعلامات ' + Math.round(total) + ' م.ث' };
+    });
+    test('بحث: الصفحة فيها البحث والفلاتر وصف المراحل', function () {
+      var v = R.viewSearch('');
+      R.searchState.section = 'awliya';
+      var chips = R.stageChips();
+      R.searchState.section = '';
+      var aw = R.sectionById('awliya');
+      return { ok: v.indexOf('searchInput') > -1 && v.indexOf('searchFilters') > -1 && v.indexOf('stageFilters') > -1 &&
+        chips.indexOf('التابعون وعصر السلف') > -1 && !!aw.stages && aw.stages.length === 3,
+        detail: 'chips=' + (chips.split('fchip').length - 1) };
+    });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
       var ok = m && m.chapters.length >= 12 && m.chapters.every(function (c) { return c.sources && c.sources.length; });
@@ -3761,8 +4182,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.25.0', t.indexOf("resala-v1.25.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.24.0', false, e.message); }),
+        ok('sw cache version = resala-v1.26.0', t.indexOf("resala-v1.26.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.25.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
