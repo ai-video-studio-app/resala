@@ -21,6 +21,7 @@
   "shortcuts": [
     { "name": "قصة آدم عليه السلام", "short_name": "آدم", "url": "./index.html#/story/adam" },
     { "name": "مواقيت الصلاة", "short_name": "الصلاة", "url": "./index.html#/prayer" },
-    { "name": "مساعد رسالة", "short_name": "المساعد", "url": "./index.html#/assistant" }
+    { "name": "مساعد رسالة", "short_name": "المساعد", "url": "./index.html#/assistant" },
+    { "name": "التلاوات", "short_name": "التلاوات", "url": "./index.html#/tilawat" }
   ]
 }

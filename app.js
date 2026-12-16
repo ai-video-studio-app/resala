@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.29.0',
+    version: '1.30.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -553,6 +553,7 @@
       '</section>' +
       continueCard() +
       dailyCard() +
+      tilawatCard() +
       '<div class="section-title"><h2>الأقسام الخمسة</h2><a href="#/sections">الكل</a></div>' +
       '<div class="grid-sections">' + D.sections.map(sectionCard).join('') + '</div>' +
       '<div class="section-title"><h2>قصص مختارة</h2><a href="#/sections">المزيد</a></div>' +
@@ -755,6 +756,9 @@
       else if (parts[0] === 'methodology') { html = R0.viewMethodology(); currentRoute = 'more'; }
       else if (parts[0] === 'roadmap') { html = R0.viewRoadmap(); currentRoute = 'more'; }
       else if (parts[0] === 'settings') { html = R0.viewSettings(); currentRoute = 'more'; }
+      else if (parts[0] === 'tilawat' && !parts[1]) { html = viewTilawat(); currentRoute = 'tilawat'; }
+      else if (parts[0] === 'tilawat' && parts[1] && !parts[2]) { html = viewTilawatReciter(parts[1]); currentRoute = 'tilawat'; }
+      else if (parts[0] === 'tilawat' && parts[1] && parts[2]) { html = viewTilawatPlayer(parts[1], parseInt(parts[2], 10)); currentRoute = 'tilawat'; }
       else if (parts[0] === 'selftest') { html = R0.viewSelftest(); currentRoute = 'none'; }
       else { html = viewNotFound(); }
     } catch (err) {
@@ -785,6 +789,10 @@
 
   function afterRender(parts, qs) {
     var p0 = parts[0] || 'home';
+    if (p0 === 'tilawat') {
+      if (parts[1] && parts[2]) initTilawatPlayer(parts[1], parseInt(parts[2], 10));
+      else if (parts[1]) wireTilawatList();
+    }
     if (p0 === 'settings' && R.cachedInfo) {
       R.cachedInfo().then(function (info) {
         var el = $('#audioUsage');
@@ -920,6 +928,7 @@
       state.playAll = false;
       if (R.stopTTS) R.stopTTS();
       if (R.narrator && R.narrator.audio) R.narrator.audio.pause();
+      if (til.audio) { try { til.audio.pause(); } catch (e) { } }
       toast('تم إيقاف التشغيل');
     }
     else if (action === 'font-minus') { changeFont(-0.08); }
@@ -1217,6 +1226,266 @@
 
   window.addEventListener('online', function () { toast('عاد الاتصال بالإنترنت'); });
   window.addEventListener('offline', function () { toast('أنت الآن بدون إنترنت — التطبيق يعمل من الذاكرة'); });
+
+  /* ============ التلاوات: بثّ القرآن من مصدره ============ */
+  /* أدوات محلية للجزء 1 (النسخ موجودة في الجزء 2 ولا تُرى من هنا) */
+  function tilPad(n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; }
+  function tilFmt(t) { return R0.fmtTime ? R0.fmtTime(t) : String(Math.round(t || 0)); }
+  function tilMB(b) { return R0.mb ? R0.mb(b) : (Math.round((b || 0) / 1048576) + ' ميجا'); }
+  function tilDB() { return R0.audioDB; }
+
+  var TILD = (D && D.tilawat) || null;
+  function tilReciters() { return (TILD && TILD.reciters) || []; }
+  function tilSurahs() { return (TILD && TILD.surahs) || []; }
+  function tilReciterById(id) {
+    var list = tilReciters();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; }
+    return null;
+  }
+  function tilSurahByN(n) {
+    var list = tilSurahs();
+    for (var i = 0; i < list.length; i++) { if (+list[i].n === +n) return list[i]; }
+    return null;
+  }
+  function tilUrl(rec, n) { return rec.base + tilPad(n, rec.pad || 1) + '.mp3'; }
+  function tilStoreKey(recId, n) { return 'tilawat/' + recId + '/' + n; }
+  function tilPosKey(recId, n) { return recId + '/' + n; }
+
+  var til = { audio: null, rec: '', n: 0, blobUrl: '', cached: false, url: '' };
+
+  function tilStop() {
+    if (til.audio) { try { til.audio.pause(); } catch (e) { } }
+  }
+  function tilRate() {
+    var r = parseFloat(store.get('tilRate'));
+    return (r && r > 0.5 && r < 2.1) ? r : 1;
+  }
+  function tilSavedPos(recId, n) {
+    var all = store.get('tilawatPos') || {};
+    return +all[tilPosKey(recId, n)] || 0;
+  }
+  function tilSavePos(recId, n, t) {
+    var all = store.get('tilawatPos') || {};
+    all[tilPosKey(recId, n)] = Math.max(0, Math.round(t || 0));
+    store.set('tilawatPos', all);
+  }
+  function tilStatus(txt) {
+    var el = $('#tilStatus');
+    if (!el) return;
+    if (!txt) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false; el.textContent = txt;
+  }
+
+  function tilawatCard() {
+    var recs = tilReciters();
+    if (!recs.length) return '';
+    return '<a class="til-banner" href="#/tilawat">' +
+      '<span class="til-ico">▶</span>' +
+      '<span class="til-txt"><b>التلاوات</b><small>القرآن كاملًا بصوت ' + recs.length + ' قرّاء — بثّ عند الطلب</small></span>' +
+      '<span class="chev">›</span></a>';
+  }
+
+  function viewTilawat() {
+    var recs = tilReciters(), surahs = tilSurahs();
+    var src = (TILD && TILD.source) || {};
+    return '<div class="page-head"><h1>التلاوات</h1><p>القرآن كاملًا، ' + surahs.length + ' سورة، بصوت ' + recs.length + ' قرّاء. اختر القارئ ثم السورة.</p></div>' +
+      '<div class="panel"><p>' + esc((TILD && TILD.intro) || '') + '</p>' +
+        '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a> — الصوت يُبَثّ من مصدره ولا يُخزَّن داخل التطبيق. <a href="' + esc(src.terms || '') + '" target="_blank" rel="noopener" style="color:var(--ink-3)">شروط الاستخدام</a></p></div>' +
+      '<div class="list">' + recs.map(function (r) {
+        return '<a class="story-card" href="#/tilawat/' + r.id + '">' +
+          '<div class="story-thumb">' + esc(r.letter || 'ت') + '</div>' +
+          '<div class="story-body"><h3>' + esc(r.name) + '</h3>' +
+          '<div class="meta-row"><span class="chip">' + esc(r.style) + '</span>' +
+          '<span class="chip gold">' + surahs.length + ' سورة</span></div></div></a>';
+      }).join('') + '</div>';
+  }
+
+  function tilSurahRow(rec, s) {
+    var pos = tilSavedPos(rec.id, s.n);
+    return '<a class="til-row" href="#/tilawat/' + rec.id + '/' + s.n + '" data-name="' + esc(s.name) + '">' +
+      '<span class="til-num">' + s.n + '</span>' +
+      '<span class="til-name"><b>' + esc(s.name) + '</b><small>' + esc(s.place) + ' · ' + s.ayahs + ' آية' +
+        (pos > 2 ? ' · متوقفة عند ' + tilFmt(pos) : '') + '</small></span>' +
+      '<span class="chev">›</span></a>';
+  }
+
+  function viewTilawatReciter(id) {
+    var r = tilReciterById(id);
+    if (!r) return viewNotFound();
+    var surahs = tilSurahs();
+    return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › ' + esc(r.name) + '</div>' +
+      '<div class="page-head"><h1>' + esc(r.name) + '</h1><p>' + esc(r.style) + ' · ' + surahs.length + ' سورة · الصوت يُبَثّ عند الطلب</p></div>' +
+      '<div class="searchbar" style="margin-bottom:12px">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+        '<input id="tilFilter" type="search" placeholder="ابحث عن سورة…" aria-label="بحث في السور">' +
+      '</div>' +
+      '<div class="list" id="tilList">' + surahs.map(function (s) { return tilSurahRow(r, s); }).join('') + '</div>' +
+      '<div class="empty" id="tilEmpty" hidden>لا توجد سورة بهذا الاسم.</div>';
+  }
+
+  function wireTilawatList() {
+    var input = $('#tilFilter'), list = $('#tilList'), empty = $('#tilEmpty');
+    if (!input || !list) return;
+    input.addEventListener('input', function () {
+      var q = input.value.trim();
+      var rows = $all('.til-row', list);
+      var shown = 0;
+      rows.forEach(function (row) {
+        var hit = !q || (row.getAttribute('data-name') || '').indexOf(q) > -1 || (row.textContent || '').indexOf(q) > -1;
+        row.hidden = !hit;
+        if (hit) shown++;
+      });
+      if (empty) empty.hidden = shown > 0;
+    });
+  }
+
+  function viewTilawatPlayer(id, n) {
+    var r = tilReciterById(id), s = tilSurahByN(n);
+    if (!r || !s) return viewNotFound();
+    var total = tilSurahs().length;
+    var pos = tilSavedPos(r.id, s.n);
+    var src = (TILD && TILD.source) || {};
+    return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › <a href="#/tilawat/' + r.id + '">' + esc(r.name) + '</a> › ' + esc(s.name) + '</div>' +
+      '<div class="page-head"><h1>سورة ' + esc(s.name) + '</h1><p>' + esc(r.name) + ' · ' + esc(r.style) + ' · ' + esc(s.place) + ' · ' + s.ayahs + ' آية</p></div>' +
+      '<div class="block narrator" id="tilBox">' +
+        '<h4><span class="dot"></span> تلاوة <span class="np-tag np-tag-net" id="tilTag">بثّ من المصدر</span></h4>' +
+        '<div class="np-row">' +
+          '<button class="np-btn" id="tilPlay" aria-label="تشغيل">▶</button>' +
+          '<input class="np-seek" id="tilSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="موضع التشغيل">' +
+          '<span class="np-time" id="tilTime">' + tilFmt(pos) + '</span>' +
+          '<button class="np-btn np-rate" id="tilRate" aria-label="سرعة التشغيل">' + tilRate() + '×</button>' +
+        '</div>' +
+        '<div class="np-status" id="tilStatus" hidden></div>' +
+        (pos > 2 ? '<div class="np-resume" id="tilResume">هتكمل من ' + tilFmt(pos) + ' — <button class="linklike" id="tilFromStart">من البداية</button></div>' : '') +
+      '</div>' +
+      '<div class="btn-row" style="margin:12px 0">' +
+        '<button class="btn ghost" id="tilDownload">⤓ تنزيل السورة للاستماع بدون إنترنت</button>' +
+      '</div>' +
+      '<div class="reader-nav">' +
+        (s.n > 1 ? '<a class="btn ghost" href="#/tilawat/' + r.id + '/' + (s.n - 1) + '">› السورة السابقة</a>' : '') +
+        (s.n < total ? '<a class="btn" href="#/tilawat/' + r.id + '/' + (s.n + 1) + '">السورة التالية ‹</a>' : '<a class="btn" href="#/tilawat/' + r.id + '">فهرس السور</a>') +
+      '</div>' +
+      '<div class="note">الصوت من ' + esc(src.name || '') + ' ويُبَثّ عند الطلب من مصدره. التنزيل يبقى على جهازك ويعمل بدون إنترنت.</div>';
+  }
+
+  function tilDownload(rec, n, onProgress) {
+    var url = tilUrl(rec, n);
+    return fetch(url, { mode: 'cors' }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      var total = +(r.headers.get('content-length') || 0);
+      if (!r.body || !r.body.getReader) return r.blob();
+      var reader = r.body.getReader(), chunks = [], got = 0;
+      return new Promise(function (res, rej) {
+        (function pump() {
+          reader.read().then(function (step) {
+            if (step.done) { res(new Blob(chunks, { type: 'audio/mpeg' })); return; }
+            chunks.push(step.value); got += step.value.length;
+            if (onProgress) onProgress(total ? Math.min(1, got / total) : 0, got, total);
+            pump();
+          }).catch(rej);
+        })();
+      });
+    }).then(function (blob) {
+      if (!blob || !blob.size) throw new Error('empty');
+      return tilDB().put(tilStoreKey(rec.id, n), { blob: blob, size: blob.size, ts: Date.now() }).then(function () { return blob; });
+    });
+  }
+
+  function initTilawatPlayer(recId, n) {
+    var rec = tilReciterById(recId), s = tilSurahByN(n);
+    if (!rec || !s) return;
+    tilStop();
+    if (til.blobUrl) { try { URL.revokeObjectURL(til.blobUrl); } catch (e) { } til.blobUrl = ''; }
+    til.rec = rec.id; til.n = s.n; til.url = tilUrl(rec, s.n); til.cached = false;
+
+    var a = new Audio();
+    a.preload = 'metadata';
+    a.playbackRate = tilRate();
+    til.audio = a;
+
+    var play = $('#tilPlay'), seek = $('#tilSeek'), time = $('#tilTime'), rateBtn = $('#tilRate'), tag = $('#tilTag');
+    var pos = tilSavedPos(rec.id, s.n);
+
+    function useSource() {
+      a.load();
+      tilStatus('جارٍ التحميل…');
+    }
+
+    tilDB().get(tilStoreKey(rec.id, s.n)).then(function (row) {
+      if (row && row.blob) {
+        til.cached = true;
+        til.blobUrl = URL.createObjectURL(row.blob);
+        a.src = til.blobUrl;
+        if (tag) { tag.textContent = 'محفوظة على جهازك'; tag.className = 'np-tag'; }
+      } else {
+        a.src = til.url;
+      }
+      useSource();
+    }).catch(function () { a.src = til.url; useSource(); });
+
+    a.addEventListener('loadedmetadata', function () {
+      if (pos > 2 && pos < (a.duration || 1e9) - 3) a.currentTime = pos;
+      if (time) time.textContent = tilFmt(a.currentTime || pos);
+      tilStatus('');
+    });
+    a.addEventListener('timeupdate', function () {
+      if (seek && a.duration) seek.value = String(Math.round((a.currentTime / a.duration) * 1000));
+      if (time) time.textContent = tilFmt(a.currentTime);
+      tilSavePos(rec.id, s.n, a.currentTime);
+    });
+    a.addEventListener('play', function () { if (play) { play.textContent = '❚❚'; play.setAttribute('aria-label', 'إيقاف مؤقت'); } });
+    a.addEventListener('pause', function () { if (play) { play.textContent = '▶'; play.setAttribute('aria-label', 'تشغيل'); } });
+    a.addEventListener('ended', function () { if (play) play.textContent = '▶'; tilSavePos(rec.id, s.n, 0); });
+    a.addEventListener('error', function () {
+      tilStatus('تعذّر تحميل التلاوة — تأكد من الاتصال بالإنترنت أو نزّلها أولًا.');
+      if (play) play.textContent = '▶';
+    });
+
+    if (play) play.addEventListener('click', function () {
+      if (a.paused) {
+        a.play().catch(function () { tilStatus('تعذّر التشغيل — تأكد من الاتصال بالإنترنت.'); });
+      } else { a.pause(); }
+    });
+    if (seek) seek.addEventListener('input', function () {
+      if (a.duration) a.currentTime = (parseInt(seek.value, 10) / 1000) * a.duration;
+    });
+    if (rateBtn) rateBtn.addEventListener('click', function () {
+      var steps = [1, 0.75, 1.25, 1.5];
+      var cur = tilRate();
+      var next = steps[(steps.indexOf(cur) + 1) % steps.length] || 1;
+      store.set('tilRate', next);
+      a.playbackRate = next;
+      rateBtn.textContent = next + '×';
+    });
+    var fromStart = $('#tilFromStart');
+    if (fromStart) fromStart.addEventListener('click', function () {
+      a.currentTime = 0; tilSavePos(rec.id, s.n, 0);
+      var box = $('#tilResume'); if (box) box.remove();
+    });
+
+    var dl = $('#tilDownload');
+    if (dl) dl.addEventListener('click', function () {
+      dl.disabled = true;
+      dl.textContent = '⤓ جارٍ التنزيل…';
+      tilDownload(rec, s.n, function (p, got, total) {
+        tilStatus(total ? ('تنزيل ' + Math.round(p * 100) + '% — ' + tilMB(got) + ' من ' + tilMB(total)) : ('جارٍ التنزيل… ' + tilMB(got)));
+      }).then(function () {
+        tilStatus('تم التنزيل — تعمل الآن بدون إنترنت');
+        dl.textContent = '✓ محفوظة على جهازك';
+        if (tag) { tag.textContent = 'محفوظة على جهازك'; tag.className = 'np-tag'; }
+        toast('تم تنزيل سورة ' + s.name);
+      }).catch(function (err) {
+        dl.disabled = false;
+        dl.textContent = '⤓ تنزيل السورة للاستماع بدون إنترنت';
+        tilStatus('تعذّر التنزيل: ' + (err && err.message ? err.message : 'خطأ في الشبكة'));
+        toast('تعذّر تنزيل السورة');
+      });
+    });
+  }
+
+  R0.viewTilawat = viewTilawat; R0.viewTilawatReciter = viewTilawatReciter; R0.viewTilawatPlayer = viewTilawatPlayer;
+  R0.initTilawatPlayer = initTilawatPlayer; R0.tilUrl = tilUrl; R0.tilReciters = tilReciters;
+  R0.tilSurahs = tilSurahs; R0.tilReciterById = tilReciterById; R0.tilSurahByN = tilSurahByN;
 
   /* تصدير داخلي للأجزاء التالية */
   Object.assign(R0, {
@@ -2967,6 +3236,7 @@
     return '<div class="page-head"><h1>المزيد</h1><p>كل شيء يعمل على جهازك: بدون حساب، وبدون إنترنت بعد أول فتح.</p></div>' +
       '<div class="rows">' +
         row('#/saved', 'المحفوظات', state.saved.length + ' قصة محفوظة') +
+        row('#/tilawat', 'التلاوات', R.tilReciters().length + ' قرّاء · ' + R.tilSurahs().length + ' سورة كاملة') +
         row('#/roadmap', 'خريطة الأنبياء', '25 نبيًّا مذكورًا بالاسم: المكتمل والمتبقي') +
         row('#/install', 'تثبيت التطبيق / ملف APK', 'آيفون وأندرويد وشرح الأذونات') +
         row('#/prayer', 'مواقيت الصلاة', 'الحساب والتنبيهات وحدودها') +
@@ -3284,7 +3554,30 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.29.0', function () { return { ok: R.CONFIG.version === '1.29.0' && D.meta.version === '1.29.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.30.0', function () { return { ok: R.CONFIG.version === '1.30.0' && D.meta.version === '1.30.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('التلاوات: عشرة قرّاء و١١٤ سورة', function () {
+      var t = D.tilawat || {}, recs = t.reciters || [], surahs = t.surahs || [];
+      var recsOk = recs.length === 10 && recs.every(function (r) {
+        return !!r.id && !!r.base && r.base.indexOf('https://') === 0 && !!r.name && !!r.style;
+      });
+      var surahsOk = surahs.length === 114 && surahs[0].n === 1 && surahs[113].n === 114 &&
+        surahs.every(function (s, i) { return s.n === i + 1 && s.ayahs > 0 && !!s.name; });
+      return { ok: recsOk && surahsOk, detail: recs.length + ' قرّاء / ' + surahs.length + ' سورة' };
+    });
+    test('التلاوات: رابط السورة يُبنى من قاعدة القارئ', function () {
+      var afasy = R.tilReciterById('afasy'), shuraym = R.tilReciterById('shuraym');
+      var u1 = afasy ? R.tilUrl(afasy, 1) : '', u2 = shuraym ? R.tilUrl(shuraym, 36) : '';
+      var ok1 = u1 === 'https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/1.mp3';
+      var ok2 = u2 === 'https://download.quranicaudio.com/qdc/saud_ash-shuraym/murattal/036.mp3';
+      return { ok: ok1 && ok2, detail: u1.split('/').pop() + ' | ' + u2.split('/').pop() };
+    });
+    test('التلاوات: الصوت غير مضموم في التطبيق', function () {
+      var bundled = (D.meta && D.meta.narratorBundled) || {};
+      var recs = (D.tilawat && D.tilawat.reciters) || [];
+      var noneLocal = recs.every(function (r) { return r.base.indexOf('assets/') === -1; });
+      var noTilBundled = Object.keys(bundled).indexOf('tilawat') === -1;
+      return { ok: noneLocal && noTilBundled, detail: 'bundled: ' + Object.keys(bundled).join(',') };
+    });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -4317,8 +4610,35 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.29.0', t.indexOf("resala-v1.29.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.30.0', t.indexOf("resala-v1.30.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
+      new Promise(function (res) {
+        var rec = R.tilReciterById('afasy');
+        if (!rec) { ok('تلاوة: تشغيل من المصدر', false, 'لا قارئ'); return res(true); }
+        var u = R.tilUrl(rec, 108);
+        var au = new Audio();
+        var done = false;
+        function finish(good, detail) {
+          if (done) return; done = true;
+          try { au.pause(); } catch (e) { }
+          ok('تلاوة: تشغيل من المصدر', good, detail);
+          res(true);
+        }
+        au.preload = 'auto';
+        au.muted = true;
+        au.src = u;
+        au.addEventListener('loadedmetadata', function () {
+          var d = au.duration || 0;
+          au.play().then(function () {
+            setTimeout(function () {
+              finish(d > 1 && au.currentTime > 0.2,
+                'مدة ' + d.toFixed(1) + 'ث · موضع ' + au.currentTime.toFixed(1) + 'ث · ' + u.split('/').pop());
+            }, 1800);
+          }).catch(function (e) { finish(false, 'المدة ' + d.toFixed(1) + 'ث — التشغيل ممنوع: ' + e.message); });
+        });
+        au.addEventListener('error', function () { finish(false, 'فشل تحميل الصوت'); });
+        setTimeout(function () { finish(false, 'انتهت المهلة'); }, 15000);
+      }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
