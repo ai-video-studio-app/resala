@@ -1,0 +1,26 @@
+{
+  "name": "رسالة — قصص الأنبياء والصالحين",
+  "short_name": "رسالة",
+  "description": "تطبيق عربي هادئ لقراءة قصص الأنبياء والرسل، والحيوانات في القرآن والسنة، وقصص لم تُذكر في القرآن، وأبطال الفتوحات والشهداء، وأولياء الله الصالحين.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html#/",
+  "scope": "./",
+  "id": "./index.html",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f7f3ea",
+  "theme_color": "#0b3d2e",
+  "categories": ["books", "education", "lifestyle"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "قصة آدم عليه السلام", "short_name": "آدم", "url": "./index.html#/story/adam" },
+    { "name": "مواقيت الصلاة", "short_name": "الصلاة", "url": "./index.html#/prayer" },
+    { "name": "مساعد رسالة", "short_name": "المساعد", "url": "./index.html#/assistant" }
+  ]
+}

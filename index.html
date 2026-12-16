@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>رسالة — قصص الأنبياء والصالحين</title>
+  <meta name="description" content="رسالة: تطبيق عربي هادئ لقراءة قصص الأنبياء والرسل، والحيوانات في القرآن والسنة، وقصص لم تُذكر في القرآن، وأبطال الفتوحات والشهداء، وأولياء الله الصالحين. يعمل بدون إنترنت بعد أول تحميل." />
+  <meta name="theme-color" content="#0b3d2e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="رسالة" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="brand-mark big">
+        <img src="assets/logo.png" alt="شعار رسالة" class="logo-img" data-logo />
+        <span class="logo-fallback" aria-hidden="true">رسالة</span>
+      </div>
+      <p class="splash-title">رسالة</p>
+      <p class="splash-sub">قصص تُروى… وقلب يطمئن</p>
+    </div>
+  </div>
+
+  <header class="app-header" id="appHeader">
+    <a class="brand" href="#/" data-nav>
+      <span class="brand-mark small">
+        <img src="assets/logo.png" alt="" class="logo-img" data-logo />
+        <span class="logo-fallback" aria-hidden="true">ر</span>
+      </span>
+      <span class="brand-text"><strong>رسالة</strong><small>قصص الأنبياء والصالحين</small></span>
+    </a>
+    <div class="header-actions">
+      <button class="icon-btn" data-action="go-search" aria-label="بحث">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      </button>
+      <button class="icon-btn" id="themeBtn" data-action="toggle-theme" aria-label="تبديل الوضع الليلي">
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="التنقل الرئيسي">
+    <a href="#/" data-nav data-route="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M6 10.4V20h12v-9.6"/></svg><span>الرئيسية</span></a>
+    <a href="#/sections" data-nav data-route="sections"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg><span>الأقسام</span></a>
+    <a href="#/assistant" data-nav data-route="assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.2c0 3.6-3.6 6.4-8 6.4-1 0-2-.1-2.9-.4L4.5 20l1.2-3.4A6.3 6.3 0 0 1 4 12.2C4 8.6 7.6 5.8 12 5.8s8 2.8 8 6.4z"/></svg><span>المساعد</span></a>
+    <a href="#/prayer" data-nav data-route="prayer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg><span>الصلاة</span></a>
+    <a href="#/more" data-nav data-route="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg><span>المزيد</span></a>
+  </nav>
+
+  <!-- افتتاحية التطبيق: الغلاف فوق، والنص في منطقة معتمة تحته -->
+  <div class="intro" id="intro" hidden aria-hidden="true" role="dialog" aria-label="افتتاحية رسالة">
+    <div class="intro-art-wrap">
+      <img class="intro-art" id="introArt" src="assets/audio/intro-cover.jpg" alt="رسالة — قصص الأنبياء والصالحين" />
+    </div>
+    <div class="intro-card">
+      <div class="intro-lines" id="introLines">
+        <p>أهلًا بك في رسالة من قلب التاريخ، نروي الحكاية ونحيي الأثر.</p>
+        <p>هنا تلتقي الحقيقة بالروح، وتسافر بك الكلمات إلى أزمنة النور.</p>
+        <p>حيث مشى الأنبياء على هذه الأرض، وتركوا لنا الهدى والسلام.</p>
+        <p>مرحبًا بك في عالم اليقين، حيث تحيا القلوب بذكر الصالحين.</p>
+      </div>
+      <p class="intro-note" id="introNote" hidden>ملف الصوت غير موجود بعد — هذه الافتتاحية النصية، والتطبيق يعمل كالمعتاد.</p>
+      <div class="intro-actions">
+        <button class="btn" id="introSkip">تخطي الافتتاحية</button>
+        <button class="btn ghost" id="introMute">كتم الصوت</button>
+      </div>
+      <p class="intro-hint">الصوت يشتغل مرة واحدة عند أول فتح. تقدر تكمته أو تتخطاه في أي وقت.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">عنوان</h3>
+      <div id="modalBody"></div>
+      <div class="modal-actions"><button class="btn ghost" data-action="close-modal">تمام</button></div>
+    </div>
+  </div>
+
+  <!-- جسر الغلاف الأصلي: يعمل فقط داخل نسخة Capacitor (APK)، ولا يفعل شيئًا في المتصفح -->
+  <script src="native/resala-native.js"></script>
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
