@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.27.0',
+    version: '1.28.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -3282,7 +3282,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.27.0', function () { return { ok: R.CONFIG.version === '1.27.0' && D.meta.version === '1.27.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.28.0', function () { return { ok: R.CONFIG.version === '1.28.0' && D.meta.version === '1.28.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
       var ok = !!p && p.text.indexOf('رسالة') > -1 && p.text.indexOf(p.story.title) > -1 && p.body.length > 10;
@@ -4171,6 +4171,20 @@
       return { ok: has(a, 'fiqh-bunuk') && has(b, 'fiqh-jilatin') && has(c, 'fiqh-milkiyya'),
         detail: [has(a, 'fiqh-bunuk'), has(b, 'fiqh-jilatin'), has(c, 'fiqh-milkiyya')].join(',') };
     });
+    test('الراوي: المحور الفقهي كله مسجّل بعدد فصوله (26 قصة/89 فصلًا)', function () {
+      var f = D.stories.filter(function (s) { return s.section.indexOf('fiqh-') === 0; });
+      var m = D.meta.narratorAudio || {}, b = D.meta.narratorBundled || {};
+      var bad = f.filter(function (s) { return +m[s.id] !== s.chapters.length; });
+      var sum = f.reduce(function (n, s) { return n + (+m[s.id] || 0); }, 0);
+      var bundled = f.filter(function (s) { return !!b[s.id]; });
+      var play = f.filter(function (s) { return R.viewStory(s.id).indexOf('data-action="play-all"') === -1; });
+      var dl = f.filter(function (s) { return R.viewStory(s.id).indexOf('data-action="download-story"') === -1; });
+      var url = R.audioRemoteUrl('fiqh-taharah', 2);
+      var path = R.audioPath('fiqh-taharah', 2);
+      return { ok: bad.length === 0 && sum === 89 && bundled.length === 0 && play.length === 0 && dl.length === 0 &&
+        path === 'assets/audio/narrator/fiqh-taharah/2.mp3' && /narrator\/fiqh-taharah\/2\.mp3$/.test(url),
+        detail: f.length + ' قصة / ' + sum + ' فصلًا / مضموم ' + bundled.length + ' / بلا تشغيل ' + play.length + ' / بلا تنزيل ' + dl.length };
+    });
     test('musa: 12 فصلًا بمصادر', function () {
       var m = R.storyById('musa');
       var ok = m && m.chapters.length >= 12 && m.chapters.every(function (c) { return c.sources && c.sources.length; });
@@ -4266,8 +4280,8 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.27.0', t.indexOf("resala-v1.27.0") > -1, 'ok');
-      }).catch(function (e) { ok('sw cache version = resala-v1.26.0', false, e.message); }),
+        ok('sw cache version = resala-v1.28.0', t.indexOf("resala-v1.28.0") > -1, 'ok');
+      }).catch(function (e) { ok('sw cache version = resala-v1.27.0', false, e.message); }),
       (navigator.serviceWorker && navigator.serviceWorker.getRegistrations
         ? Promise.race([
             navigator.serviceWorker.ready.then(function (reg) { return reg; }),
