@@ -19,11 +19,11 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.34.0',
+    version: '1.35.0',
     apkPath: 'downloads/resala.apk',        // ملف الأندرويد المنشور على نفس الموقع
-    apkVersion: '1.34.0',
+    apkVersion: '1.35.0',
     apkSizeMB: '12.9',
-    apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.34.0.apk', 'risala-app.apk'],
+    apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.35.0.apk', 'risala-app.apk'],
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
     adhanCandidates: ['assets/audio/adhan.mp3', 'adhan.mp3', 'downloads/adhan.mp3'],
     audioDir: 'assets/audio/',
@@ -2939,6 +2939,20 @@
   var adhanAudio = null;
   function adhanEl() { return document.getElementById('adhanAudio'); }
 
+  /* داخل تطبيق أندرويد: fetch على file:// ممنوع في WebView، فالفحص عبر الجسر الأصلي.
+     الجسر بيقرأ الملف من assets فعلاً، وبيشغّله بـMediaPlayer زي المنبه. */
+  function nativeAdhan() {
+    var N = window.ResalaAlarms;
+    return (N && typeof N.hasAdhan === 'function') ? N : null;
+  }
+  function adhanProbe() {
+    var N = nativeAdhan();
+    if (N) {
+      try { if (N.hasAdhan()) return Promise.resolve(R.CONFIG.adhanPath); } catch (e) { }
+    }
+    return adhanProbe();
+  }
+
   function adhanPlayer() {
     if (adhanAudio) return adhanAudio;
     try {
@@ -3312,7 +3326,7 @@
       R.saveSettings();
       if (sound.checked) {
         unlockAudio();
-        R.probeAny(R.CONFIG.adhanCandidates || [R.CONFIG.adhanPath]).then(function (found) {
+        adhanProbe().then(function (found) {
           var audio = adhanEl();
           if (found) { if (audio) audio.src = found; R.toast('تم العثور على ملف الأذان: ' + found); }
           else R.toast('لا يوجد ملف adhan.mp3 — سيُستخدم تنبيه نغمة بسيط');
@@ -3334,23 +3348,33 @@
       });
     }
     var adhanDot = $('#adhanDot'), adhanStatus = $('#adhanStatus');
-    R.probeAny(R.CONFIG.adhanCandidates || [R.CONFIG.adhanPath]).then(function (found) {
+    adhanProbe().then(function (found) {
       adhanFound = found || '';
       if (audio && found) audio.src = found;
       if (adhanDot) adhanDot.className = 'status-dot ' + (found ? 'ok' : 'warn');
       if (adhanStatus) adhanStatus.textContent = found
-        ? ('ملف الأذان موجود: ' + found)
+        ? (nativeAdhan() ? 'ملف الأذان مضموم في التطبيق ويشتغل من ملفه الأصلي.' : ('ملف الأذان موجود: ' + found))
         : 'لا يوجد ملف أذان في هذه النسخة. التنبيه سيستخدم نغمة بسيطة، وزر التجربة يوضّح ذلك.';
     });
 
     var testBtn = $('#adhanTest'), stopBtn = $('#adhanStop'), pickBtn = $('#adhanPick'), fileInput = $('#adhanFile');
     if (testBtn) testBtn.addEventListener('click', function () {
+      var N = nativeAdhan();
+      if (N && typeof N.playAdhanNow === 'function') {
+        try {
+          if (N.playAdhanNow()) { setAdhanUi(true); R.toast('الأذان شغّال من ملف التطبيق'); return; }
+        } catch (e) { }
+      }
       unlockAudio();
       playAdhan().then(function (ok) {
         if (!ok) { chime(); R.toast('لا يوجد ملف أذان — تم تشغيل نغمة تنبيه بدلًا منه'); }
       });
     });
-    if (stopBtn) stopBtn.addEventListener('click', function () { stopAdhan(); R.toast('تم إيقاف الأذان'); });
+    if (stopBtn) stopBtn.addEventListener('click', function () {
+      var N = nativeAdhan();
+      if (N && typeof N.stopAdhanNow === 'function') { try { N.stopAdhanNow(); } catch (e) { } }
+      stopAdhan(); R.toast('تم إيقاف الأذان');
+    });
     if (pickBtn && fileInput) {
       pickBtn.addEventListener('click', function () { fileInput.click(); });
       fileInput.addEventListener('change', function () {
@@ -3776,7 +3800,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.34.0', function () { return { ok: R.CONFIG.version === '1.34.0' && D.meta.version === '1.34.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.35.0', function () { return { ok: R.CONFIG.version === '1.35.0' && D.meta.version === '1.35.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('التلاوات: كل قرّاء mp3quran مدمجين مع قائمة Quran.com', function () {
       var recs = R.tilReciters(), tal = recs.filter(function (r) { return !!r.talents; });
       var ids = recs.map(function (r) { return r.id; });
@@ -4894,7 +4918,7 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.34.0', t.indexOf("resala-v1.34.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.35.0', t.indexOf("resala-v1.35.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       new Promise(function (res) {
         var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);
