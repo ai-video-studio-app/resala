@@ -19,11 +19,11 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.35.0',
+    version: '1.36.0',
     apkPath: 'downloads/resala.apk',        // ملف الأندرويد المنشور على نفس الموقع
-    apkVersion: '1.35.0',
-    apkSizeMB: '12.9',
-    apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.35.0.apk', 'risala-app.apk'],
+    apkVersion: '1.36.0',
+    apkSizeMB: '15.4',
+    apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.36.0.apk', 'risala-app.apk'],
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
     adhanCandidates: ['assets/audio/adhan.mp3', 'adhan.mp3', 'downloads/adhan.mp3'],
     audioDir: 'assets/audio/',
@@ -2947,10 +2947,63 @@
   }
   function adhanProbe() {
     var N = nativeAdhan();
+    var id = adhanVoice();
     if (N) {
-      try { if (N.hasAdhan()) return Promise.resolve(R.CONFIG.adhanPath); } catch (e) { }
+      try { if (N.hasAdhan(id)) return Promise.resolve(adhanVoicePath(id)); } catch (e) { }
     }
-    return adhanProbe();
+    return R.probeAny([adhanVoicePath(id), R.CONFIG.adhanPath]);
+  }
+
+  /* ===== أصوات الأذان: الاختيار والتشغيل ===== */
+  function adhanVoices() { return (R.D && R.D.adhanVoices) || []; }
+  function adhanVoiceById(id) {
+    var list = adhanVoices();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; }
+    return list[0] || null;
+  }
+  function adhanVoice() {
+    var v = store.get('adhanVoice'), list = adhanVoices();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === v) return v; }
+    return list[0] ? list[0].id : 'adhan-1';
+  }
+  function adhanVoicePath(id) {
+    var v = adhanVoiceById(id || adhanVoice());
+    return v ? v.file : R.CONFIG.adhanPath;
+  }
+  function adhanVoiceRows() {
+    var cur = adhanVoice();
+    return adhanVoices().map(function (v) {
+      return '<div class="adhan-row' + (v.id === cur ? ' on' : '') + '" data-v="' + esc(v.id) + '">' +
+        '<button class="adhan-play" data-play="' + esc(v.id) + '" aria-label="اسمع ' + esc(v.name) + '">▶</button>' +
+        '<div class="adhan-info"><b>' + esc(v.name) + '</b>' +
+        '<small>' + esc(v.by) + ' · ' + esc(v.lic) + ' · ' + esc(v.dur) + '</small>' +
+        '<a href="' + esc(v.src) + '" target="_blank" rel="noopener" class="adhan-src">المصدر</a></div>' +
+        '<span class="adhan-check" aria-hidden="true">✓</span></div>';
+    }).join('');
+  }
+  function selectAdhanVoice(id) {
+    if (!adhanVoiceById(id)) return false;
+    store.set('adhanVoice', id);
+    var N = nativeAdhan();
+    if (N && typeof N.setAdhanVoice === 'function') { try { N.setAdhanVoice(id); } catch (e) { } }
+    var list = document.getElementById('adhanList');
+    if (list) list.innerHTML = adhanVoiceRows();
+    var a = adhanEl();
+    if (a) { try { a.src = adhanVoicePath(id); } catch (e) { } }
+    R.toast('تم اختيار ' + adhanVoiceById(id).name);
+    return true;
+  }
+  function playAdhanVoice(id) {
+    var N = nativeAdhan();
+    if (N && typeof N.playAdhanNow === 'function') {
+      try { if (N.playAdhanNow(id)) { setAdhanUi(true); return true; } } catch (e) { }
+    }
+    var a = adhanEl();
+    if (!a) return false;
+    try { a.src = adhanVoicePath(id); a.muted = false; a.currentTime = 0; } catch (e) { }
+    try { var p = a.play(); if (p && p.catch) p.catch(function () { }); } catch (e) { return false; }
+    setAdhanUi(true);
+    return true;
   }
 
   function adhanPlayer() {
@@ -3215,12 +3268,11 @@
           '<label class="switch"><input type="checkbox" id="soundSw"' + (state.settings.sound ? ' checked' : '') + '><span></span></label></div>' +
         '<button class="btn ghost block" id="unlockBtn" style="margin-top:10px">تفعيل الصوت (اضغط مرة واحدة)</button>' +
       '</div>' +
-      '<div class="panel"><h3>الأذان</h3>' +
+      '<div class="panel"><h3>صوت الأذان</h3>' +
         '<p class="status-line"><span class="status-dot" id="adhanDot"></span><span id="adhanStatus">جارٍ فحص ملف الأذان…</span></p>' +
-        '<div class="btn-row"><button class="btn" id="adhanTest">اسمع الأذان الآن</button><button class="btn ghost" id="adhanStop" disabled>إيقاف</button></div>' +
-        '<div class="btn-row" style="margin-top:8px"><button class="btn ghost" id="adhanPick">اختيار ملف من الجهاز (تجربة)</button></div>' +
-        '<input type="file" id="adhanFile" accept="audio/*" hidden>' +
-        '<p class="mini">الأذان مضموم داخل التطبيق بصوت مؤذن، ويعمل بدون إنترنت. تسجيل الأذان من ويكيميديا كومنز برخصة CC0 (ملك عام). الملف الذي تختاره من الجهاز للتجربة فقط، ولا يُحفظ بعد إغلاق التطبيق.</p>' +
+        '<div class="adhan-list" id="adhanList">' + adhanVoiceRows() + '</div>' +
+        '<div class="btn-row" style="margin-top:10px"><button class="btn ghost" id="adhanStop" disabled>إيقاف الأذان</button></div>' +
+        '<p class="mini">كل الأصوات مضمومة داخل التطبيق وتعمل بدون إنترنت، وكلها تسجيلات حرة من ويكيميديا كومنز (CC0 أو ملك عام) — الترخيص والمصدر مكتوبين تحت كل صوت. اختيارك بيتحفظ ويستخدمه المنبه.</p>' +
       '</div>' +
       '<div class="panel"><h3>إشعارات الصلاة</h3>' +
         '<p class="status-line"><span class="status-dot" id="nativeDot"></span><span id="nativeStatus">—</span></p>' +
@@ -3357,38 +3409,24 @@
         : 'لا يوجد ملف أذان في هذه النسخة. التنبيه سيستخدم نغمة بسيطة، وزر التجربة يوضّح ذلك.';
     });
 
-    var testBtn = $('#adhanTest'), stopBtn = $('#adhanStop'), pickBtn = $('#adhanPick'), fileInput = $('#adhanFile');
-    if (testBtn) testBtn.addEventListener('click', function () {
-      var N = nativeAdhan();
-      if (N && typeof N.playAdhanNow === 'function') {
-        try {
-          if (N.playAdhanNow()) { setAdhanUi(true); R.toast('الأذان شغّال من ملف التطبيق'); return; }
-        } catch (e) { }
-      }
-      unlockAudio();
-      playAdhan().then(function (ok) {
-        if (!ok) { chime(); R.toast('لا يوجد ملف أذان — تم تشغيل نغمة تنبيه بدلًا منه'); }
-      });
-    });
+    var stopBtn = $('#adhanStop');
     if (stopBtn) stopBtn.addEventListener('click', function () {
       var N = nativeAdhan();
       if (N && typeof N.stopAdhanNow === 'function') { try { N.stopAdhanNow(); } catch (e) { } }
-      stopAdhan(); R.toast('تم إيقاف الأذان');
+      stopAdhan();
+      R.toast('تم إيقاف الأذان');
     });
-    if (pickBtn && fileInput) {
-      pickBtn.addEventListener('click', function () { fileInput.click(); });
-      fileInput.addEventListener('change', function () {
-        var f = fileInput.files && fileInput.files[0];
-        if (!f || !audio) return;
-        if (audio.dataset && audio.dataset.objUrl) { try { URL.revokeObjectURL(audio.dataset.objUrl); } catch (e) {} }
-        var url = URL.createObjectURL(f);
-        audio.src = url;
-        if (audio.dataset) audio.dataset.objUrl = url;
-        if (adhanDot) adhanDot.className = 'status-dot ok';
-        if (adhanStatus) adhanStatus.textContent = 'ملف مؤقت للتجربة: ' + f.name + ' (لا يُحفظ بعد إغلاق التطبيق)';
-        R.toast('تم تحميل الملف للتجربة — اضغط «تجربة الأذان»');
-      });
-    }
+
+    var vlist = $('#adhanList');
+    if (vlist) vlist.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (t && t.closest && t.closest('a')) return;   /* رابط المصدر يفتح عادي */
+      var row = t && t.closest ? t.closest('.adhan-row') : null;
+      if (!row) return;
+      var id = row.getAttribute('data-v');
+      if (t.closest('.adhan-play')) { playAdhanVoice(id); }
+      else { selectAdhanVoice(id); }
+    });
 
     /* الإشعارات: وضع المتصفح أو غلاف أصلي إن وُجد */
     var NATIVE = nativeAlarms();
@@ -3800,7 +3838,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.35.0', function () { return { ok: R.CONFIG.version === '1.35.0' && D.meta.version === '1.35.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.36.0', function () { return { ok: R.CONFIG.version === '1.36.0' && D.meta.version === '1.36.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('التلاوات: كل قرّاء mp3quran مدمجين مع قائمة Quran.com', function () {
       var recs = R.tilReciters(), tal = recs.filter(function (r) { return !!r.talents; });
       var ids = recs.map(function (r) { return r.id; });
@@ -3840,6 +3878,25 @@
       var pages = [R.viewTilawat(), viewMore()].join(' ');
       var bad = ['دولة التلاوة', 'المتحدة', 'WATCH', 'awkafonline', 'قناة', 'الجمعة'].filter(function (w) { return pages.indexOf(w) > -1; });
       return { ok: bad.length === 0 && !D.tilawaState, detail: bad.join(',') || 'نظيف' };
+    });
+    test('الأذان: أربع أصوات بترخيص حر ومصدر واضح', function () {
+      var v = D.adhanVoices || [];
+      var ok = v.length === 4 && v.every(function (x) {
+        return !!x.id && !!x.name && !!x.by && /(CC0|ملك عام)/.test(x.lic) &&
+          x.src.indexOf('https://commons.wikimedia.org/') === 0 && x.file.indexOf('assets/audio/adhan/') === 0;
+      });
+      return { ok: ok, detail: v.length + ' أصوات' };
+    });
+    test('الأذان: قائمة الأصوات ظاهرة في إعدادات الصلاة', function () {
+      var h = R.viewPrayer();
+      var rows = (h.match(/class="adhan-row/g) || []).length;
+      var ok = h.indexOf('id="adhanList"') > -1 && rows === 4 && h.indexOf('adhan-play') > -1 && h.indexOf('المصدر') > -1;
+      return { ok: ok, detail: rows + ' صف' };
+    });
+    test('الأذان: لكل صوت ملفه الخاص في assets', function () {
+      var v = R.D.adhanVoices || [];
+      var ok = v.length === 4 && v.every(function (x, i) { return x.file === 'assets/audio/adhan/adhan-' + (i + 1) + '.mp3'; });
+      return { ok: ok, detail: v.map(function (x) { return x.file.split('/').pop(); }).join(',') };
     });
     test('التلاوات: رابط السورة يُبنى من قاعدة القارئ', function () {
       var afasy = R.tilReciterById('afasy'), shuraym = R.tilReciterById('shuraym');
@@ -4918,7 +4975,7 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.35.0', t.indexOf("resala-v1.35.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.36.0', t.indexOf("resala-v1.36.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       new Promise(function (res) {
         var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);
