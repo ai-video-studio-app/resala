@@ -12,9 +12,11 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.32.0',
-    apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
-    apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
+    version: '1.33.0',
+    apkPath: 'downloads/resala.apk',        // ملف الأندرويد المنشور على نفس الموقع
+    apkVersion: '1.33.0',
+    apkSizeMB: '12.8',
+    apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.33.0.apk', 'risala-app.apk'],
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
     adhanCandidates: ['assets/audio/adhan.mp3', 'adhan.mp3', 'downloads/adhan.mp3'],
     audioDir: 'assets/audio/',
@@ -1290,7 +1292,9 @@
     var src = (TILD && TILD.source) || {};
     return '<div class="page-head"><h1>التلاوات</h1><p>القرآن كاملًا، ' + surahs.length + ' سورة، بصوت ' + recs.length + ' قرّاء. اختر القارئ ثم السورة.</p></div>' +
       '<div class="panel"><p>' + esc((TILD && TILD.intro) || '') + '</p>' +
-        '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a> — الصوت يُبَثّ من مصدره ولا يُخزَّن داخل التطبيق. <a href="' + esc(src.terms || '') + '" target="_blank" rel="noopener" style="color:var(--ink-3)">شروط الاستخدام</a></p></div>' +
+        '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a>' +
+          (src.extra ? ' و<a href="' + esc(src.extra.site) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.extra.name) + '</a>' : '') +
+          ' — الصوت يُبَثّ من مصدره ولا يُخزَّن داخل التطبيق. <a href="' + esc(src.terms || '') + '" target="_blank" rel="noopener" style="color:var(--ink-3)">شروط الاستخدام</a></p></div>' +
       '<div class="list">' + recs.map(function (r) {
         return '<a class="story-card" href="#/tilawat/' + r.id + '">' +
           '<div class="story-thumb">' + esc(r.letter || 'ت') + '</div>' +
@@ -1365,7 +1369,8 @@
         (s.n > 1 ? '<a class="btn ghost" href="#/tilawat/' + r.id + '/' + (s.n - 1) + '">› السورة السابقة</a>' : '') +
         (s.n < total ? '<a class="btn" href="#/tilawat/' + r.id + '/' + (s.n + 1) + '">السورة التالية ‹</a>' : '<a class="btn" href="#/tilawat/' + r.id + '">فهرس السور</a>') +
       '</div>' +
-      '<div class="note">الصوت من ' + esc(src.name || '') + ' ويُبَثّ عند الطلب من مصدره. التنزيل يبقى على جهازك ويعمل بدون إنترنت.</div>';
+      '<div class="note">الصوت من ' + esc(r.src === 'mp3quran' ? ((src.extra && src.extra.name) || 'mp3quran.net') : (src.name || '')) +
+        ' ويُبَثّ عند الطلب من مصدره. التنزيل يبقى على جهازك ويعمل بدون إنترنت.</div>';
   }
 
   function tilDownload(rec, n, onProgress) {
@@ -3413,10 +3418,27 @@
 
   /* ============ التثبيت و APK ============ */
   function viewInstall() {
+    var apkHref = R.CONFIG.apkPath + '?v=' + encodeURIComponent(R.CONFIG.apkVersion || R.CONFIG.version);
+    var inApp = (function () {
+      try { return location.protocol === 'file:' || !!(window.ResalaAlarms && window.ResalaAlarms.available && window.ResalaAlarms.available()); }
+      catch (e) { return false; }
+    })();
+    var androidCard = inApp
+      ? '<div class="panel"><h3>تطبيق أندرويد</h3><p class="status-line"><span class="status-dot ok"></span>انت شغّال جوه تطبيق رسالة الأندرويد بالفعل (الإصدار ' + esc(R.CONFIG.apkVersion || R.CONFIG.version) + '). مفيش حاجة تتنزّل.</p></div>'
+      : '<div class="panel" id="apkCard"><h3>تحميل تطبيق أندرويد</h3>' +
+          '<p>ده ملف التطبيق نفسه (APK) من نفس الموقع — مش تثبيت ويب. حجمه حوالي <b id="apkSize">' + esc(R.CONFIG.apkSizeMB || '13') + ' ميجا</b>، والإصدار <b>' + esc(R.CONFIG.apkVersion || R.CONFIG.version) + '</b>.</p>' +
+          '<a class="btn block" id="apkDownload" href="' + esc(apkHref) + '" download="resala.apk" rel="noopener">⤓ تحميل تطبيق أندرويد</a>' +
+          '<ol style="padding-inline-start:18px;font-size:13px;line-height:2;margin:12px 0 0">' +
+            '<li><b>نزّل الملف</b> من الزر اللي فوق (هتلاقيه في «التحميلات»).</li>' +
+            '<li>اضغط عليه. لو ظهرت رسالة «مصدر غير معروف» أو Play Protect، اختار <b>«السماح»</b> أو «تثبيت على أي حال» — ده بيحصل مع أي تطبيق مش من متجر جوجل.</li>' +
+          '</ol>' +
+          '<p class="mini" id="apkNote">لو التحميل ما بدأش، اضغط <a href="' + esc(apkHref) + '" download="resala.apk">هنا</a> لفتح الملف مباشرة.</p>' +
+        '</div>';
     return '<div class="page-head"><h1>تثبيت رسالة</h1><p>يعمل كتطبيق مستقل، وبدون إنترنت بعد أول فتح.</p></div>' +
-      '<div class="panel"><h3>تثبيت فوري</h3>' +
-        '<p>لو المتصفح يدعم التثبيت، هيظهر الزر تحت. لو ما ظهرش، اتبع خطوات جهازك بالأسفل.</p>' +
-        '<button class="btn block" id="installBtn" hidden>تثبيت التطبيق على هذا الجهاز</button>' +
+      androidCard +
+      '<div class="panel"><h3>تثبيت ويب سريع (بدون ملف)</h3>' +
+        '<p>لو مش عايز تنزّل ملف، تقدر تثبّت نسخة الويب على شاشتك من المتصفح.</p>' +
+        '<button class="btn ghost block" id="installBtn" hidden>تثبيت نسخة الويب على هذا الجهاز</button>' +
         '<button class="btn ghost block" id="installHelp" style="margin-top:8px">ما ظهرش زر التثبيت</button>' +
       '</div>' +
       '<div class="panel"><h3>الآيفون (Safari)</h3><ol style="padding-inline-start:18px;font-size:13px;line-height:2">' +
@@ -3430,10 +3452,7 @@
         '<li>اضغط قائمة ⋮ أعلى اليمين.</li>' +
         '<li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>' +
         '<li>أكّد. هيظهر التطبيق كأيقونة مستقلة.</li></ol></div>' +
-      '<div class="panel"><h3>ملف APK للأندرويد</h3>' +
-        '<div id="apkBox"><p style="color:var(--ink-3)">جارٍ التحقق من وجود الملف…</p></div>' +
-      '</div>' +
-      '<div class="note"><b>ليه APK؟</b> الـ PWA كافٍ للتثبيت على الجوال بدون متجر. ملف APK يفيد لو حبيت توزّعه كملف مستقل أو ترفعه على متجر. تحويله يحتاج خطوة بناء على جهازك (Bubblewrap أو PWABuilder) — الشرح في ملف README داخل حزمة المصدر.</div>';
+      '<div class="note"><b>إيه الفرق؟</b> ملف الأندرويد (APK) تطبيق حقيقي بيتثبت على الجهاز، ويشتغل بدون إنترنت، والأذان فيه مجدول على مستوى النظام. نسخة الويب بتتثبت من المتصفح وبتشتغل بنفس المحتوى لكن من غير جدولة نظام.</div>';
   }
 
   function initInstall() {
@@ -3447,36 +3466,30 @@
     var help = $('#installHelp');
     if (help) help.addEventListener('click', showInstallHelp);
 
-    // فحص ملف APK بصدق: لا زر وهمي
-    var box = $('#apkBox');
-    if (!box) return;
-    var list = (R.CONFIG.apkCandidates || [R.CONFIG.apkPath]);
-    var found = null;
-    function tryNext(i) {
-      if (i >= list.length) return Promise.reject(new Error('missing'));
-      var candidate = list[i];
-      return fetch(candidate, { method: 'HEAD' }).then(function (r) {
+    // تحقّق حقيقي من ملف الأندرويد: نضبط الحجم من الملف نفسه، ونوضّح لو مش موجود
+    var link = $('#apkDownload'), sizeEl = $('#apkSize'), note = $('#apkNote');
+    if (!link) return;
+    var candidates = (R.CONFIG.apkCandidates || [R.CONFIG.apkPath]);
+    function probe(i) {
+      if (i >= candidates.length) return Promise.reject(new Error('missing'));
+      var url = candidates[i];
+      return fetch(url + '?probe=' + Date.now(), { method: 'HEAD' }).then(function (r) {
         var type = (r.headers.get('content-type') || '');
-        if (r.ok && type.indexOf('text/html') === -1) { found = { url: candidate, size: r.headers.get('content-length') }; return found; }
-        return tryNext(i + 1);
-      }).catch(function () { return tryNext(i + 1); });
+        if (r.ok && type.indexOf('text/html') === -1) return { url: url, size: +(r.headers.get('content-length') || 0) };
+        return probe(i + 1);
+      }).catch(function () { return probe(i + 1); });
     }
-    tryNext(0).then(function (hit) {
-      var url = hit.url;
-      var size = hit.size;
-      box.innerHTML = '<p>ملف APK موجود وجاهز للتحميل' + (size ? ' (' + (Math.round(+size / 1048576 * 10) / 10) + ' ميجا)' : '') + '.</p>' +
-        '<a class="btn block" href="' + esc(url) + '" download>تحميل ملف APK</a>' +
-        '<p style="font-size:12px;color:var(--ink-3);margin-top:10px">عند التثبيت من خارج المتجر، الأندرويد قد يعرض تنبيه «المصادر غير المعروفة». لتجاوزه: الإعدادات ← التطبيقات ← المتصفح (أو مدير الملفات) ← تثبيت تطبيقات غير معروفة ← السماح. بعد التثبيت ارجع للإعداد وأوقف الإذن.</p>';
+    probe(0).then(function (hit) {
+      var href = hit.url + '?v=' + encodeURIComponent(R.CONFIG.apkVersion || R.CONFIG.version);
+      link.setAttribute('href', href);
+      if (sizeEl && hit.size) sizeEl.textContent = (Math.round(hit.size / 1048576 * 10) / 10) + ' ميجا';
+      if (note) note.innerHTML = 'لو التحميل ما بدأش، اضغط <a href="' + esc(href) + '" download="resala.apk">هنا</a> لفتح الملف مباشرة.';
     }).catch(function () {
-      var url = R.CONFIG.apkPath;
-      box.innerHTML = '<p><b>الحزمة الحالية لا تتضمّن ملف APK.</b></p>' +
-        '<p>الزر هنا لا يخدعك بملف وهمي: التطبيق كـ PWA يُثبَّت على الشاشة الرئيسية مباشرة من المتصفح، وهو نفس التطبيق. ولو احتجت ملف APK، خطواته:</p>' +
-        '<ol style="padding-inline-start:18px;font-size:13px;line-height:2">' +
-        '<li>ارفع مجلد التطبيق على استضافة تدعم HTTPS (GitHub Pages أو Cloudflare Pages — الخطوات في PUBLISHING.md).</li>' +
-        '<li>افتح <b>PWABuilder.com</b> أو استخدم <b>Bubblewrap</b> ووجّهه إلى رابط التطبيق.</li>' +
-        '<li>نزّل ملف <b>APK الموقّع</b> (وليس ملف .aab — فملف .aab حزمة نشر للمتجر ولا يُثبَّت على الجهاز، وإعادة تسميته إلى .apk لا تجعله يعمل)، وضع الملف باسم <code>risala-app.apk</code> بجوار <code>index.html</code> — أو في مجلد <code>downloads/risala-app.apk</code>. التطبيق يفحص المسارين تلقائيًا.</li>' +
-        '<li>افتح هذه الصفحة تاني — الزر هيتحوّل لتحميل حقيقي تلقائيًا.</li></ol>' +
-        '<p style="font-size:12px;color:var(--ink-3)">للآيفون: لا يوجد APK؛ التثبيت من Safari كما هو موضح فوق. وملف .aab لا يُثبَّت على أي جهاز، ولا يُعاد تسميته إلى .apk.</p>';
+      if (sizeEl) sizeEl.textContent = '—';
+      link.setAttribute('aria-disabled', 'true');
+      link.removeAttribute('href');
+      link.textContent = 'ملف الأندرويد غير متاح الآن';
+      if (note) note.textContent = 'الملف مش موجود على الموقع دلوقتي. جرّب تثبيت نسخة الويب من فوق، أو ارجع للموقع بعد شوية.';
     });
   }
 
@@ -3661,10 +3674,10 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.32.0', function () { return { ok: R.CONFIG.version === '1.32.0' && D.meta.version === '1.32.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
-    test('التلاوات: عشرة قرّاء و١١٤ سورة', function () {
+    test('version = 1.33.0', function () { return { ok: R.CONFIG.version === '1.33.0' && D.meta.version === '1.33.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('التلاوات: أحد عشر قارئًا و١١٤ سورة', function () {
       var t = D.tilawat || {}, recs = t.reciters || [], surahs = t.surahs || [];
-      var recsOk = recs.length === 10 && recs.every(function (r) {
+      var recsOk = recs.length === 11 && recs.every(function (r) {
         return !!r.id && !!r.base && r.base.indexOf('https://') === 0 && !!r.name && !!r.style;
       });
       var surahsOk = surahs.length === 114 && surahs[0].n === 1 && surahs[113].n === 114 &&
@@ -3677,6 +3690,20 @@
       var ok1 = u1 === 'https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/1.mp3';
       var ok2 = u2 === 'https://download.quranicaudio.com/qdc/saud_ash-shuraym/murattal/036.mp3';
       return { ok: ok1 && ok2, detail: u1.split('/').pop() + ' | ' + u2.split('/').pop() };
+    });
+    test('التلاوات: الشيخ محمد جبريل من مصدره', function () {
+      var j = R.tilReciterById('jibreel');
+      if (!j) return { ok: false, detail: 'غير موجود' };
+      var u = R.tilUrl(j, 1), u114 = R.tilUrl(j, 114);
+      var okBase = u === 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/001.mp3' &&
+                   u114 === 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/114.mp3';
+      return { ok: okBase, detail: u.split('/').pop() + ' | ' + u114.split('/').pop() };
+    });
+    test('التلاوات: إسناد كل قارئ لمصدره', function () {
+      var j = R.tilReciterById('jibreel'), a = R.tilReciterById('afasy');
+      var okJ = !!j && j.src === 'mp3quran';
+      var okA = !!a && a.src !== 'mp3quran';
+      return { ok: okJ && okA, detail: 'جبريل=' + (j ? j.src : '?') + ' / العفاسي=' + (a ? (a.src || 'quran') : '?') };
     });
     test('التلاوات: الصوت غير مضموم في التطبيق', function () {
       var bundled = (D.meta && D.meta.narratorBundled) || {};
@@ -4712,7 +4739,8 @@
     });
     test('APK: مسارا الفحص', function () {
       var c = R.CONFIG.apkCandidates || [];
-      return { ok: c.indexOf('risala-app.apk') > -1 && c.indexOf('downloads/risala-app.apk') > -1, detail: c.join(' | ') };
+      var hasMain = c.indexOf('downloads/resala.apk') > -1;
+      return { ok: hasMain && !!R.CONFIG.apkVersion, detail: c.join(' | ') };
     });
     test('إيقاف الأذان يعمل بدون ملف', function () {
       var r = R.PrayerAlert.stop();
@@ -4733,7 +4761,7 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.32.0', t.indexOf("resala-v1.32.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.33.0', t.indexOf("resala-v1.33.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       new Promise(function (res) {
         var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);

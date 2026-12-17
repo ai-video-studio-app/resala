@@ -970,3 +970,10 @@ body.intro-open { overflow: hidden; }
 .til-row .til-name b { font-size: 14px; font-weight: 600; }
 .til-row .til-name small { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
 .til-row .chev { flex: 0 0 auto; color: var(--ink-3); }
+
+/* زر تحميل التطبيق: تباين صريح داخل البطاقة */
+#apkCard a#apkDownload {
+  background: var(--accent); color: var(--accent-ink);
+  border-color: transparent; font-size: 15px; min-height: 50px;
+}
+#apkCard a#apkDownload:hover { filter: brightness(1.05); }

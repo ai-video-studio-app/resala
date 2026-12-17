@@ -2,7 +2,7 @@
    استراتيجية: cache-first للهيكل والبيانات، ثم الشبكة.
    بعد أول تحميل ناجح يعمل التطبيق كاملًا بدون إنترنت.
    غيّر CACHE_VERSION عند تعديل أي ملف لتحديث النسخة عند المستخدمين. */
-const CACHE_VERSION = 'resala-v1.32.0';
+const CACHE_VERSION = 'resala-v1.33.0';
 const SHELL = [
   './',
   './index.html',
@@ -52,6 +52,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;                 // لا نتدخّل في HEAD/POST (فحص ملف APK أو المساعد)
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   // الطلبات الخارجية تُترك للشبكة كما هي
+  if (/\.apk$/i.test(url.pathname)) return;          // ملف التطبيق يتنزّل من الشبكة مباشرة (لا نملأ الكاش)
 
   // التنقل بين الصفحات: من الكاش أولًا حتى يعمل بدون إنترنت
   if (req.mode === 'navigate') {

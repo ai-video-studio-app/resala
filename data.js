@@ -6,7 +6,7 @@
 window.RESALA_DATA = {
   meta: {
     name: 'رسالة',
-    version: '1.32.0',
+    version: '1.33.0',
     builtAt: '2026-12-16',
     /* القصص التي لها تسجيل راوٍ: <story-id>: عدد الفصول المسجّلة */
     narratorAudio: { 'adam': 11, 'nuh': 11, 'ibrahim': 13, 'lut': 11, 'ismail': 9, 'ishaq': 7, 'yaqub': 12, 'yusuf': 13, 'ayyub': 7, 'harun': 8, 'hud': 9, 'salih': 10, 'shuayb': 10, 'dawud': 10, 'sulayman': 11, 'yunus': 9, 'ilyas': 5, 'alyasa': 4, 'dhulkifl': 4, 'idris': 4, 'zakariya': 7, 'yahya': 7, 'isa': 14, 'maryam': 12, 'um-musa': 6, 'ukht-musa': 4, 'imraat-firawn': 5, 'bintay-madyan': 6, 'hajar': 5, 'imraat-nuh': 4, 'imraat-lut': 4, 'imraat-alaziz': 6, 'imraat-abu-lahab': 4, 'khadija': 4, 'sawda': 3, 'aisha': 4, 'hafsa': 4, 'zaynab-khuzayma': 3, 'um-salama': 4, 'zaynab-jahsh': 4, 'juwayriya': 3, 'safiyya': 3, 'um-habiba': 3, 'maymuna': 3, 'hadith-transmission': 9, 'muhammad': 56, 'musa': 12, 'namla': 2, 'hudhud': 2, 'hut': 2, 'ghurab': 2, 'naqa': 2, 'rutham': 2, 'miat': 2, 'ghar': 2, 'juraij': 2, 'abrash': 2, 'musab': 2, 'hamza': 2, 'khalid': 2, 'habil': 3, 'luqman': 3, 'dhul-qarnayn': 4, 'khidr': 3, 'mumin-al-firawn': 3, 'ashab-kahf': 4, 'ghulam-ukhdud': 3, 'habib-najjar': 3, 'uwais': 3, 'umar-abdulaziz': 3, 'hasan-basri': 3, 'saeed-musayyib': 3, 'fudayl-iyad': 3, 'ibrahim-adham': 3, 'izz-abdul-salam': 3, 'ibn-badis': 3,
@@ -36,10 +36,19 @@ window.RESALA_DATA = {
     source: {
       name: 'Quran.com — Quran Foundation',
       site: 'https://quran.com',
-      terms: 'https://api-docs.quran.com/legal/developer-terms/'
+      terms: 'https://api-docs.quran.com/legal/developer-terms/',
+      /* مصدر ثانٍ: mp3quran.net — بيان الحقوق في صفحة الخصوصية: «جميع الحقوق متاحة للجميع
+         ويحق لأي زائر أو مطور استخدام أي مادة أو رابط من الموقع» */
+      extra: {
+        name: 'mp3quran.net',
+        site: 'https://mp3quran.net',
+        terms: 'https://mp3quran.net/ar/privacy'
+      }
     },
     intro: 'القرآن كاملًا: ١١٤ سورة بصوت عشرة قرّاء. الصوت يُبَثّ عند الطلب من مصدره الرسمي، فلا يكبر حجم التطبيق، وتقدر تنزّل أي سورة تسمعها بدون إنترنت.',
     reciters: [
+    { id: 'jibreel', name: 'محمد جبريل', style: 'مرتّل', letter: 'ج', pad: 3, src: 'mp3quran',
+      base: 'https://cdn.mp3quran.net/audio/muhammad-jibreel/r1/' },
     { id: 'afasy', name: 'مشاري راشد العفاسي', style: 'مرتّل', letter: 'ع', pad: 1,
       base: 'https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/' },
     { id: 'sudais', name: 'عبد الرحمن السديس', style: 'مرتّل', letter: 'س', pad: 1,
