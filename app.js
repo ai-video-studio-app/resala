@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.30.0',
+    version: '1.31.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -2828,27 +2828,40 @@
   }
 
   /* ---------- الأذان ---------- */
+  /* مشغّل واحد على مستوى التطبيق: لا يعتمد على وجود شاشة الصلاة مفتوحة. */
+  var adhanAudio = null;
   function adhanEl() { return document.getElementById('adhanAudio'); }
+
+  function adhanPlayer() {
+    if (adhanAudio) return adhanAudio;
+    try {
+      adhanAudio = new Audio();
+      adhanAudio.preload = 'auto';
+      adhanAudio.src = R.CONFIG.adhanPath;
+      adhanAudio.addEventListener('ended', function () { setAdhanUi(false); });
+      adhanAudio.addEventListener('error', function () { setAdhanUi(false); });
+    } catch (e) { adhanAudio = null; }
+    return adhanAudio;
+  }
 
   function setAdhanUi(playing) {
     var b = document.getElementById('adhanTest');
     var stop = document.getElementById('adhanStop');
-    if (b) b.textContent = playing ? 'الأذان شغّال…' : 'تجربة الأذان';
+    if (b) b.textContent = playing ? 'الأذان شغّال…' : 'اسمع الأذان الآن';
     if (stop) stop.disabled = !playing;
   }
 
   function stopAdhan() {
-    var a = adhanEl();
-    if (!a) { setAdhanUi(false); return true; }
-    try { a.pause(); a.currentTime = 0; } catch (e) {}
+    var a = adhanPlayer();
+    if (a) { try { a.pause(); a.currentTime = 0; } catch (e) { } }
     setAdhanUi(false);
     return true;
   }
 
   function playAdhan() {
-    var a = adhanEl();
-    if (!a || !a.getAttribute('src')) return Promise.resolve(false);
-    try { a.currentTime = 0; } catch (e) {}
+    var a = adhanPlayer();
+    if (!a) return Promise.resolve(false);
+    try { a.muted = false; a.currentTime = 0; } catch (e) { }
     var p;
     try { p = a.play(); } catch (e) { return Promise.resolve(false); }
     if (p && p.then) {
@@ -2857,6 +2870,70 @@
     }
     setAdhanUi(!a.paused);
     return Promise.resolve(!a.paused);
+  }
+
+  /* المتصفحات تمنع الصوت قبل لمسة. نجهّز المشغّل عند أول لمسة في أي شاشة. */
+  var adhanPrimed = false;
+  function primeAdhan() {
+    if (adhanPrimed) return;
+    var a = adhanPlayer();
+    if (!a) return;
+    try {
+      a.muted = true;
+      var p = a.play();
+      var done = function () {
+        try { a.pause(); a.currentTime = 0; a.muted = false; } catch (e) { }
+        adhanPrimed = true;
+      };
+      if (p && p.then) { p.then(done).catch(function () { try { a.muted = false; } catch (e) { } }); }
+      else { done(); }
+    } catch (e) { try { a.muted = false; } catch (e2) { } }
+  }
+  function armAdhan() {
+    var once = function () {
+      primeAdhan();
+      unlockAudio();
+      document.removeEventListener('pointerdown', once, true);
+      document.removeEventListener('keydown', once, true);
+    };
+    document.addEventListener('pointerdown', once, true);
+    document.addEventListener('keydown', once, true);
+  }
+
+  /* ---------- مراقب المواقيت: يعمل من فتح التطبيق، أي شاشة كانت مفتوحة ---------- */
+  var watchTimer = null, firedDays = {};
+
+  function watchTick() {
+    var st;
+    try { st = prayerState(); } catch (e) { return; }
+    var now = Date.now();
+    st.list.forEach(function (p) {
+      if (!p.at || p.key === 'sunrise') return;
+      var passed = now - p.at.getTime();
+      if (passed < 0 || passed > 90000) return;   // نافذة دقيقة ونصف بعد دخول الوقت
+      var day = p.at.toDateString();
+      var k = p.key + ':' + day;
+      if (firedDays[k]) return;
+      firedDays[k] = 1;
+      try { R.store.set('prayerFired', firedDays); } catch (e) { }
+      fireAlert(p.label, p.text);
+    });
+  }
+
+  function startPrayerWatch() {
+    try { firedDays = R.store.get('prayerFired', {}) || {}; } catch (e) { firedDays = {}; }
+    /* ترقية لمرة واحدة: الصوت مفعّل افتراضيًا في هذه النسخة */
+    try {
+      if (!R.store.get('adhanV2')) {
+        state.settings.sound = true;
+        if (R.saveSettings) R.saveSettings();
+        R.store.set('adhanV2', 1);
+      }
+    } catch (e) { }
+    if (watchTimer) clearInterval(watchTimer);
+    watchTimer = setInterval(watchTick, 20000);
+    armAdhan();
+    watchTick();
   }
 
   /* ---------- التنبيهات ---------- */
@@ -2949,16 +3026,6 @@
       var k = row.getAttribute('data-key');
       row.classList.toggle('next', k === st.next.key && !st.next.tomorrow);
     });
-    // تنبيه عند دخول الوقت: نفحص كل صلوات اليوم، لأن «الصلاة القادمة» تتقدّم
-    // فور تجاوز الوقت، فلا يكفي فحص الصلاة القادمة وحدها.
-    var nowMs = Date.now();
-    st.list.forEach(function (p) {
-      if (!p.at || p.key === 'sunrise') return;
-      var passed = nowMs - p.at.getTime();
-      if (passed >= 0 && passed < 120000) {
-        fireOnce(p.key + ':' + p.at.toDateString(), p.label, p.text);
-      }
-    });
   }
 
   /* ---------- الواجهة ---------- */
@@ -2987,16 +3054,16 @@
           '<select id="methodSel">' + mopts + '</select></div>' +
         '<div class="switch-row"><div class="txt">تنبيهات الصلاة<small>تنبيه داخل التطبيق، وإشعار جهاز إن كان مسموحًا.</small></div>' +
           '<label class="switch"><input type="checkbox" id="notifySw"' + (state.settings.notify ? ' checked' : '') + '><span></span></label></div>' +
-        '<div class="switch-row"><div class="txt">صوت التنبيه<small>يشغّل ملف الأذان إن وُجد، وإلا نغمة بسيطة.</small></div>' +
+        '<div class="switch-row"><div class="txt">صوت الأذان<small>يشتغل لوحده عند دخول الوقت والتطبيق مفتوح، مهما كانت الشاشة.</small></div>' +
           '<label class="switch"><input type="checkbox" id="soundSw"' + (state.settings.sound ? ' checked' : '') + '><span></span></label></div>' +
         '<button class="btn ghost block" id="unlockBtn" style="margin-top:10px">تفعيل الصوت (اضغط مرة واحدة)</button>' +
       '</div>' +
       '<div class="panel"><h3>الأذان</h3>' +
         '<p class="status-line"><span class="status-dot" id="adhanDot"></span><span id="adhanStatus">جارٍ فحص ملف الأذان…</span></p>' +
-        '<div class="btn-row"><button class="btn" id="adhanTest">تجربة الأذان</button><button class="btn ghost" id="adhanStop" disabled>إيقاف</button></div>' +
+        '<div class="btn-row"><button class="btn" id="adhanTest">اسمع الأذان الآن</button><button class="btn ghost" id="adhanStop" disabled>إيقاف</button></div>' +
         '<div class="btn-row" style="margin-top:8px"><button class="btn ghost" id="adhanPick">اختيار ملف من الجهاز (تجربة)</button></div>' +
         '<input type="file" id="adhanFile" accept="audio/*" hidden>' +
-        '<p class="mini">المسار المعتمد <code>assets/audio/adhan.mp3</code>، ويُفحص بعده <code>adhan.mp3</code> ثم <code>downloads/adhan.mp3</code>. عند دخول الوقت والتطبيق مفتوح يُشغَّل الملف تلقائيًا. الملف الذي تختاره من الجهاز للتجربة فقط، ولا يُحفظ بعد إغلاق التطبيق.</p>' +
+        '<p class="mini">الأذان مضموم داخل التطبيق بصوت مؤذن، ويعمل بدون إنترنت. تسجيل الأذان من ويكيميديا كومنز برخصة CC0 (ملك عام). الملف الذي تختاره من الجهاز للتجربة فقط، ولا يُحفظ بعد إغلاق التطبيق.</p>' +
       '</div>' +
       '<div class="panel"><h3>إشعارات الصلاة</h3>' +
         '<p class="status-line"><span class="status-dot" id="nativeDot"></span><span id="nativeStatus">—</span></p>' +
@@ -3009,7 +3076,8 @@
         '<p class="mini">المواعيد مكتوبة بتوقيت UTC، فيعرضها التقويم بتوقيت جهازك أو بتوقيت مدينة المواقيت كما هي. بعد التنزيل على الآيفون: تطبيق «الملفات» ← اضغط الملف ← «إضافة الكل».</p>' +
       '</div>' +
       '<div class="note"><b>قيود يجب أن تعرفها:</b><br>' +
-        '• تنبيه التطبيق يعمل والتطبيق مفتوح. إشعارات الخلفية تحتاج نسخة APK بغلاف أصلي أو خدمة Push بخادم؛ مجلد <code>native/</code> في الحزمة يشرح الطريقة وحدودها.<br>' +
+        '• الأذان يشتغل لوحده عند دخول الوقت ما دام التطبيق مفتوح — حتى لو كنت في شاشة تانية — مع إشعار على الجهاز إن كان مسموحًا.<br>' +
+        '• لو التطبيق مقفول أو الجهاز مقفول، مفيش صوت: الويب ما يقدرش يشغّل صوت وهو مقفول، وتطبيق أندرويد يحتاج جدولة أصلية (AlarmManager) — دي خطوة لاحقة مش موجودة دلوقتي.<br>' +
         '• على الآيفون، إشعارات الويب تعمل فقط بعد التثبيت على الشاشة الرئيسية (iOS 16.4+).<br>' +
         '• المتصفحات تمنع تشغيل الصوت تلقائيًا؛ لذلك اضغط «تفعيل الصوت» مرة واحدة بعد فتح التطبيق.<br>' +
         '• المواقيت حساب فلكي، وقد تختلف دقيقة أو دقيقتين عن مسجدك. اعتمد إعلان المسجد عند الاختلاف.<br>' +
@@ -3205,9 +3273,11 @@
 
   R.PrayerCalc = { compute: compute, fmt: fmt, CITIES: CITIES, METHODS: METHODS, prayerState: prayerState, tzOffsetHours: tzOffsetHours };
   R.ICS = { build: buildICS, events: prayerEvents, download: downloadICS, fold: foldLine, name: icsFileName };
+  R.startPrayerWatch = startPrayerWatch; R.watchTick = watchTick; R.primeAdhan = primeAdhan; R.adhanPlayer = adhanPlayer;
   R.PrayerAlert = { fireOnce: fireOnce, fire: fireAlert, reset: function () { lastFired = {}; }, play: playAdhan, stop: stopAdhan, chime: chime };
   R.viewPrayer = viewPrayer;
   R.initPrayer = initPrayer;
+  try { startPrayerWatch(); } catch (e) { }
 })();
 /* =========================================================
    رسالة — app.js  (الجزء 5: المزيد، التثبيت و APK، الإعدادات، المنهج، فحص ذاتي)
@@ -3554,7 +3624,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.30.0', function () { return { ok: R.CONFIG.version === '1.30.0' && D.meta.version === '1.30.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.31.0', function () { return { ok: R.CONFIG.version === '1.31.0' && D.meta.version === '1.31.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('التلاوات: عشرة قرّاء و١١٤ سورة', function () {
       var t = D.tilawat || {}, recs = t.reciters || [], surahs = t.surahs || [];
       var recsOk = recs.length === 10 && recs.every(function (r) {
@@ -4583,6 +4653,17 @@
       R.PrayerAlert.reset();
       return { ok: a === true && b === false, detail: a + '/' + b };
     });
+    test('الأذان: المشغّل مستقل عن شاشة الصلاة', function () {
+      var a = R.adhanPlayer ? R.adhanPlayer() : null;
+      var okSrc = !!a && String(a.src || '').indexOf('assets/audio/adhan.mp3') > -1;
+      var noDom = !document.getElementById('adhanAudio');
+      return { ok: okSrc && noDom, detail: (a ? String(a.src).split('/').pop() : 'لا مشغّل') + ' / شاشة الصلاة ' + (noDom ? 'مقفولة' : 'مفتوحة') };
+    });
+    test('الأذان: مراقب المواقيت شغّال من فتح التطبيق', function () {
+      var has = typeof R.watchTick === 'function' && typeof R.startPrayerWatch === 'function';
+      var fired = R.store.get('adhanV2') ? 'مفعّل' : 'غير مفعّل';
+      return { ok: has, detail: (has ? 'watchTick + startPrayerWatch' : 'مفقود') + ' / الصوت ' + fired };
+    });
     test('الأذان: المسار المعتمد ثم البدائل', function () {
       var c = R.CONFIG.adhanCandidates || [];
       return { ok: c[0] === 'assets/audio/adhan.mp3' && c.indexOf('downloads/adhan.mp3') > -1, detail: c.join(' | ') };
@@ -4610,8 +4691,21 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.30.0', t.indexOf("resala-v1.30.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.31.0', t.indexOf("resala-v1.31.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
+      new Promise(function (res) {
+        var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);
+        p.then(function (started) {
+          setTimeout(function () {
+            var a = R.adhanPlayer ? R.adhanPlayer() : null;
+            var t = a ? a.currentTime : 0;
+            ok('الأذان: يشغّل الصوت فعلاً بدون شاشة الصلاة', !!started && t > 0.2,
+              'شغّل=' + started + ' · موضع ' + (t ? t.toFixed(1) : '0') + 'ث');
+            if (R.PrayerAlert && R.PrayerAlert.stop) R.PrayerAlert.stop();
+            res(true);
+          }, 2200);
+        });
+      }),
       new Promise(function (res) {
         var rec = R.tilReciterById('afasy');
         if (!rec) { ok('تلاوة: تشغيل من المصدر', false, 'لا قارئ'); return res(true); }
