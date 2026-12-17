@@ -7,6 +7,13 @@
   var D = window.RESALA_DATA;
   var R0 = window.__RESALA__ = window.__RESALA__ || {};
 
+  /* قائمة قرّاء mp3quran الكاملة تُحمَّل من reciters.js مرة واحدة وتُدمج هنا،
+     حتى يبقى app.js صغيرًا. */
+  if (D && D.tilawat && window.RESALA_RECITERS && window.RESALA_RECITERS.reciters) {
+    D.tilawat.reciters = (D.tilawat.reciters || []).concat(window.RESALA_RECITERS.reciters);
+    D.tilawat.extraSource = window.RESALA_RECITERS.source || null;
+  }
+
   /* ============ الإعدادات العامة ============
      لا تضع أي مفتاح API هنا. الواجهة تتصل بخادم وسيط تملكه أنت
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
@@ -15,7 +22,7 @@
     version: '1.34.0',
     apkPath: 'downloads/resala.apk',        // ملف الأندرويد المنشور على نفس الموقع
     apkVersion: '1.34.0',
-    apkSizeMB: '12.8',
+    apkSizeMB: '12.9',
     apkCandidates: ['downloads/resala.apk', 'downloads/resala-1.34.0.apk', 'risala-app.apk'],
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
     adhanCandidates: ['assets/audio/adhan.mp3', 'adhan.mp3', 'downloads/adhan.mp3'],
@@ -761,7 +768,6 @@
       else if (parts[0] === 'tilawat' && !parts[1]) { html = viewTilawat(); currentRoute = 'tilawat'; }
       else if (parts[0] === 'tilawat' && parts[1] && !parts[2]) { html = viewTilawatReciter(parts[1]); currentRoute = 'tilawat'; }
       else if (parts[0] === 'tilawat' && parts[1] && parts[2]) { html = viewTilawatPlayer(parts[1], parseInt(parts[2], 10)); currentRoute = 'tilawat'; }
-      else if (parts[0] === 'tilawa-state') { html = viewTilawaState(); currentRoute = 'tilawat'; }
       else if (parts[0] === 'selftest') { html = R0.viewSelftest(); currentRoute = 'none'; }
       else { html = viewNotFound(); }
     } catch (err) {
@@ -795,6 +801,7 @@
     if (p0 === 'tilawat') {
       if (parts[1] && parts[2]) initTilawatPlayer(parts[1], parseInt(parts[2], 10));
       else if (parts[1]) wireTilawatList();
+      else wireTilawatIndex();
     }
     if (p0 === 'settings' && R.cachedInfo) {
       R.cachedInfo().then(function (info) {
@@ -1288,64 +1295,115 @@
       '<span class="chev">›</span></a>';
   }
 
-  function tilMainReciters() {
-    return tilReciters().filter(function (r) { return !r.talents; });
+  function tilNorm(s) {
+    s = String(s || '');
+    if (s.normalize) { try { s = s.normalize('NFKC'); } catch (e) { } }
+    s = s.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+    s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u064A');
+    return s.replace(/\s+/g, ' ').trim();
   }
-  function tilTalentReciters() {
-    return tilReciters().filter(function (r) { return !!r.talents; });
+
+  /* s في بيانات mp3quran قناع ١١٤ بت (ست عشري): البت ٠ = سورة ١ */
+  function tilHasSurah(rec, n) {
+    if (!rec || !rec.s) return true;
+    var idx = (n | 0) - 1, bits = String(rec.s);
+    if (idx < 0 || idx > 113) return false;
+    var pos = bits.length - 1 - Math.floor(idx / 4);
+    var v = parseInt(bits.charAt(pos), 16);
+    if (isNaN(v)) return true;
+    return ((v >> (idx % 4)) & 1) === 1;
+  }
+  function tilCount(rec) {
+    if (!rec) return 0;
+    if (!rec.s) return 114;
+    var c = 0;
+    for (var i = 1; i <= 114; i++) { if (tilHasSurah(rec, i)) c++; }
+    return c;
+  }
+
+  function tilReciterCard(r) {
+    var c = tilCount(r);
+    return '<a class="story-card til-rec" href="#/tilawat/' + r.id + '"' +
+      ' data-name="' + esc(tilNorm(r.name)) + '" data-count="' + c + '"' +
+      ' data-riwa="' + esc(r.riwa || r.style) + '" data-new="' + (r.talents ? 1 : 0) + '">' +
+      '<div class="story-thumb">' + esc(r.letter || 'ق') + '</div>' +
+      '<div class="story-body"><h3>' + esc(r.name) + '</h3>' +
+      '<div class="meta-row"><span class="chip">' + esc(r.style) + '</span>' +
+      (r.talents ? '<span class="chip new">صوت جديد</span>' : '') +
+      '<span class="chip gold">' + (c === 114 ? '١١٤ سورة' : c + ' سورة') + '</span></div></div></a>';
   }
 
   function viewTilawat() {
-    var recs = tilMainReciters(), surahs = tilSurahs();
+    var recs = tilReciters(), surahs = tilSurahs();
     var src = (TILD && TILD.source) || {};
     var intro = String((TILD && TILD.intro) || '').replace('{n}', recs.length);
-    var tw = D.tilawaState || null;
+    var full = recs.filter(function (r) { return tilCount(r) === 114; }).length;
+    var riwas = [];
+    recs.forEach(function (r) { var k = r.riwa || r.style; if (k && riwas.indexOf(k) === -1) riwas.push(k); });
     return '<div class="page-head"><h1>التلاوات</h1><p>القرآن كاملًا، ' + surahs.length + ' سورة، بصوت ' + recs.length + ' قارئًا. اختر القارئ ثم السورة.</p></div>' +
-      (tw ? '<a class="story-card tilawa-link" href="#/tilawa-state">' +
-        '<div class="story-thumb">ت</div>' +
-        '<div class="story-body"><h3>' + esc(tw.title) + '</h3>' +
-        '<div class="meta-row"><span class="chip">' + esc(tw.short || tw.sub) + '</span>' +
-        '<span class="chip gold">' + tilTalentReciters().length + ' صوتًا جديدًا</span></div></div></a>' : '') +
       '<div class="panel"><p>' + esc(intro) + '</p>' +
         '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a>' +
           (src.extra ? ' و<a href="' + esc(src.extra.site) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.extra.name) + '</a>' : '') +
           ' — الصوت يُبَثّ من مصدره ولا يُخزَّن داخل التطبيق. <a href="' + esc(src.terms || '') + '" target="_blank" rel="noopener" style="color:var(--ink-3)">شروط الاستخدام</a></p></div>' +
-      '<div class="list">' + recs.map(function (r) {
-        return '<a class="story-card" href="#/tilawat/' + r.id + '">' +
-          '<div class="story-thumb">' + esc(r.letter || 'ت') + '</div>' +
-          '<div class="story-body"><h3>' + esc(r.name) + '</h3>' +
-          '<div class="meta-row"><span class="chip">' + esc(r.style) + '</span>' +
-          '<span class="chip gold">' + surahs.length + ' سورة</span></div></div></a>';
-      }).join('') + '</div>';
+      '<div class="searchbar">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+        '<input id="recSearch" type="search" placeholder="ابحث باسم القارئ…" aria-label="بحث في القراء">' +
+      '</div>' +
+      '<div class="filter-row" id="recFilters">' +
+        '<button class="fchip active" data-f="all">الكل ' + recs.length + '</button>' +
+        '<button class="fchip" data-f="full">كاملة ' + full + '</button>' +
+        '<button class="fchip" data-f="part">ناقص ' + (recs.length - full) + '</button>' +
+        '<button class="fchip" data-f="new">جديد</button>' +
+      '</div>' +
+      '<div class="filter-row" id="recRiwaRow">' +
+        '<select id="recRiwa" aria-label="تصفية بالرواية" style="font-family:inherit;font-size:12.5px;padding:7px 12px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2)">' +
+          '<option value="">كل الروايات</option>' +
+          riwas.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k) + '</option>'; }).join('') +
+        '</select>' +
+      '</div>' +
+      '<div class="list" id="recList">' + recs.map(tilReciterCard).join('') + '</div>' +
+      '<div class="empty" id="recEmpty" hidden>مفيش قارئ بالاسم ده.</div>';
   }
 
-  function viewTilawaState() {
-    var tw = D.tilawaState;
-    if (!tw) return viewNotFound();
-    var recs = tilTalentReciters(), surahs = tilSurahs();
-    var facts = (tw.facts || []).map(function (f) {
-      return '<div class="fact-row"><span class="fact-k">' + esc(f.k) + '</span><span class="fact-v">' + esc(f.v) + '</span></div>';
-    }).join('');
-    var srcs = (tw.sources || []).map(function (s) {
-      return '<a href="' + esc(s.url) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(s.name) + '</a>';
-    }).join(' · ');
-    return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › ' + esc(tw.title) + '</div>' +
-      '<div class="page-head"><h1>' + esc(tw.title) + '</h1><p>' + esc(tw.sub) + '</p></div>' +
-      '<div class="panel"><p>' + esc(tw.intro) + '</p><div class="facts">' + facts + '</div>' +
-        '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصادر الرسمية: ' + srcs + '</p></div>' +
-      '<div class="section-title"><h2>' + esc(tw.voicesTitle) + '</h2><span class="more">' + recs.length + '</span></div>' +
-      '<p class="rm-desc">' + esc(tw.voicesIntro) + '</p>' +
-      '<div class="list">' + recs.map(function (r) {
-        return '<a class="story-card" href="#/tilawat/' + r.id + '">' +
-          '<div class="story-thumb">' + esc(r.letter || 'ت') + '</div>' +
-          '<div class="story-body"><h3>' + esc(r.name) + '</h3>' +
-          '<div class="meta-row"><span class="chip">' + esc(r.style) + '</span>' +
-          '<span class="chip gold">' + surahs.length + ' سورة</span></div></div></a>';
-      }).join('') + '</div>' +
-      '<div class="panel"><p style="margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.9">' + esc(tw.note) + '</p></div>';
+  function wireTilawatIndex() {
+    var input = $('#recSearch'), list = $('#recList'), empty = $('#recEmpty');
+    if (!list) return;
+    var f = { q: '', kind: 'all', riwa: '' };
+    function apply() {
+      var cards = $all('.til-rec', list), shown = 0;
+      cards.forEach(function (c) {
+        var cnt = +c.getAttribute('data-count');
+        var okQ = !f.q || c.getAttribute('data-name').indexOf(f.q) > -1;
+        var okK = f.kind === 'all' || (f.kind === 'full' && cnt === 114) ||
+          (f.kind === 'part' && cnt < 114) || (f.kind === 'new' && c.getAttribute('data-new') === '1');
+        var okR = !f.riwa || c.getAttribute('data-riwa') === f.riwa;
+        var on = okQ && okK && okR;
+        c.hidden = !on;
+        if (on) shown++;
+      });
+      if (empty) empty.hidden = shown > 0;
+    }
+    if (input) input.addEventListener('input', function () { f.q = tilNorm(input.value); apply(); });
+    $all('#recFilters .fchip').forEach(function (b) {
+      b.addEventListener('click', function () {
+        $all('#recFilters .fchip').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        f.kind = b.getAttribute('data-f');
+        apply();
+      });
+    });
+    var sel = $('#recRiwa');
+    if (sel) sel.addEventListener('change', function () { f.riwa = sel.value; apply(); });
   }
 
   function tilSurahRow(rec, s) {
+    if (!tilHasSurah(rec, s.n)) {
+      return '<div class="til-row off" aria-disabled="true" data-name="' + esc(s.name) + '">' +
+        '<span class="til-num">' + s.n + '</span>' +
+        '<span class="til-name"><b>' + esc(s.name) + '</b><small>' + esc(s.place) + ' · ' + s.ayahs + ' آية</small></span>' +
+        '<span class="chip">غير متاحة</span></div>';
+    }
     var pos = tilSavedPos(rec.id, s.n);
     return '<a class="til-row" href="#/tilawat/' + rec.id + '/' + s.n + '" data-name="' + esc(s.name) + '">' +
       '<span class="til-num">' + s.n + '</span>' +
@@ -1358,8 +1416,10 @@
     var r = tilReciterById(id);
     if (!r) return viewNotFound();
     var surahs = tilSurahs();
+    var cnt = tilCount(r);
     return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › ' + esc(r.name) + '</div>' +
-      '<div class="page-head"><h1>' + esc(r.name) + '</h1><p>' + esc(r.style) + ' · ' + surahs.length + ' سورة · الصوت يُبَثّ عند الطلب</p></div>' +
+      '<div class="page-head"><h1>' + esc(r.name) + '</h1><p>' + esc(r.style) + ' · ' +
+        (cnt === 114 ? '١١٤ سورة كاملة' : cnt + ' سورة من ١١٤ (الباقي غير متاح عند المصدر)') + ' · الصوت يُبَثّ عند الطلب</p></div>' +
       '<div class="searchbar" style="margin-bottom:12px">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
         '<input id="tilFilter" type="search" placeholder="ابحث عن سورة…" aria-label="بحث في السور">' +
@@ -1531,7 +1591,7 @@
 
   R0.viewTilawat = viewTilawat; R0.viewTilawatReciter = viewTilawatReciter; R0.viewTilawatPlayer = viewTilawatPlayer;
   R0.initTilawatPlayer = initTilawatPlayer; R0.tilUrl = tilUrl; R0.tilReciters = tilReciters;
-  R0.tilMainReciters = tilMainReciters; R0.tilTalentReciters = tilTalentReciters;
+  R0.tilCount = tilCount; R0.tilHasSurah = tilHasSurah; R0.tilNorm = tilNorm;
   R0.tilSurahs = tilSurahs; R0.tilReciterById = tilReciterById; R0.tilSurahByN = tilSurahByN;
 
   /* تصدير داخلي للأجزاء التالية */
@@ -3390,8 +3450,7 @@
     return '<div class="page-head"><h1>المزيد</h1><p>كل شيء يعمل على جهازك: بدون حساب، وبدون إنترنت بعد أول فتح.</p></div>' +
       '<div class="rows">' +
         row('#/saved', 'المحفوظات', state.saved.length + ' قصة محفوظة') +
-        row('#/tilawat', 'التلاوات', R.tilMainReciters().length + ' قارئًا · ' + R.tilSurahs().length + ' سورة كاملة') +
-        row('#/tilawa-state', 'دولة التلاوة', 'مسابقة الأوقاف والمتحدة · ' + R.tilTalentReciters().length + ' صوتًا جديدًا') +
+        row('#/tilawat', 'التلاوات', R.tilReciters().length + ' قارئًا · ' + R.tilSurahs().length + ' سورة كاملة') +
         row('#/roadmap', 'خريطة الأنبياء', '25 نبيًّا مذكورًا بالاسم: المكتمل والمتبقي') +
         row('#/install', 'تثبيت التطبيق / ملف APK', 'آيفون وأندرويد وشرح الأذونات') +
         row('#/prayer', 'مواقيت الصلاة', 'الحساب والتنبيهات وحدودها') +
@@ -3718,34 +3777,45 @@
       return { ok: total === 542, detail: total };
     });
     test('version = 1.34.0', function () { return { ok: R.CONFIG.version === '1.34.0' && D.meta.version === '1.34.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
-    test('دولة التلاوة: بطاقة البرنامج ومصادرها', function () {
-      var tw = D.tilawaState || {};
-      var ok = !!tw.title && tw.title === 'دولة التلاوة' && (tw.facts || []).length >= 6 &&
-        (tw.sources || []).length === 2 && (tw.sources || []).every(function (s) { return s.url.indexOf('https://') === 0; });
-      return { ok: ok, detail: (tw.facts || []).length + ' بند / ' + (tw.sources || []).length + ' مصدر' };
+    test('التلاوات: كل قرّاء mp3quran مدمجين مع قائمة Quran.com', function () {
+      var recs = R.tilReciters(), tal = recs.filter(function (r) { return !!r.talents; });
+      var ids = recs.map(function (r) { return r.id; });
+      var uniq = ids.filter(function (x, i) { return ids.indexOf(x) === i; }).length === ids.length;
+      var baseOk = recs.every(function (r) { return !!r.id && !!r.base && r.base.indexOf('https://') === 0 && !!r.name && !!r.style; });
+      var ok = recs.length >= 300 && tal.length === 15 && uniq && baseOk;
+      return { ok: ok, detail: recs.length + ' قارئًا · جديد ' + tal.length + ' · فريد ' + uniq };
     });
-    test('دولة التلاوة: أصوات جديدة منفصلة عن قائمة التلاوات', function () {
-      var main = R.tilMainReciters(), tal = R.tilTalentReciters();
-      var ok = main.length === 11 && tal.length === 15 &&
-        tal.every(function (r) { return r.base.indexOf('https://cdn.mp3quran.net/audio/') === 0 && r.src === 'mp3quran'; }) &&
-        main.every(function (r) { return tal.map(function (x) { return x.id; }).indexOf(r.id) === -1; });
-      return { ok: ok, detail: main.length + ' في التلاوات / ' + tal.length + ' أصوات جديدة' };
+    test('التلاوات: قناع السور يقرأ صح (رفعت ٣١ سورة)', function () {
+      var r = R.tilReciterById('mq-241-241');
+      if (!r) return { ok: false, detail: 'غير موجود' };
+      var c = R.tilCount(r);
+      var ok = c === 31 && R.tilHasSurah(r, 1) && R.tilHasSurah(r, 100) && !R.tilHasSurah(r, 2) && !R.tilHasSurah(r, 114);
+      return { ok: ok, detail: c + ' سورة · ١=' + R.tilHasSurah(r, 1) + ' ٢=' + R.tilHasSurah(r, 2) };
     });
-    test('دولة التلاوة: رابط صوت جديد يُبنى صح', function () {
-      var d = R.tilReciterById('dosari'), k = R.tilReciterById('qazabri');
-      var u1 = d ? R.tilUrl(d, 1) : '', u2 = k ? R.tilUrl(k, 114) : '';
-      var ok = u1 === 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/001.mp3' &&
-        u2 === 'https://cdn.mp3quran.net/audio/omar-kazabri/r1/114.mp3';
-      return { ok: ok, detail: u1.split('/').pop() + ' | ' + u2.split('/').pop() };
+    test('التلاوات: كامل وناقص متسجلين صح', function () {
+      var recs = R.tilReciters();
+      var full = recs.filter(function (r) { return R.tilCount(r) === 114; }).length;
+      var part = recs.length - full;
+      var sample = R.tilReciterById('mq-12-12');
+      return { ok: full > 200 && part > 50 && !!sample, detail: full + ' كامل / ' + part + ' ناقص' };
     });
-    test('التلاوات: أحد عشر قارئًا و١١٤ سورة', function () {
-      var t = D.tilawat || {}, recs = R.tilMainReciters(), surahs = t.surahs || [];
-      var recsOk = recs.length === 11 && recs.every(function (r) {
-        return !!r.id && !!r.base && r.base.indexOf('https://') === 0 && !!r.name && !!r.style;
-      });
-      var surahsOk = surahs.length === 114 && surahs[0].n === 1 && surahs[113].n === 114 &&
-        surahs.every(function (s, i) { return s.n === i + 1 && s.ayahs > 0 && !!s.name; });
-      return { ok: recsOk && surahsOk, detail: recs.length + ' قرّاء / ' + surahs.length + ' سورة' };
+    test('التلاوات: خانة البحث والتصفية موجودة', function () {
+      var h = R.viewTilawat();
+      var ok = h.indexOf('id="recSearch"') > -1 && h.indexOf('id="recFilters"') > -1 && h.indexOf('id="recRiwa"') > -1 && h.indexOf('data-name=') > -1;
+      return { ok: ok, detail: 'بحث + فلاتر + روايات' };
+    });
+    test('التلاوات: صوت جديد من مصدر مفتوح ورابطه يُبنى صح', function () {
+      var tal = R.tilReciters().filter(function (r) { return !!r.talents; });
+      var srcOk = tal.every(function (r) { return r.base.indexOf('https://cdn.mp3quran.net/audio/') === 0 && r.src === 'mp3quran'; });
+      var d = tal.filter(function (r) { return r.name === 'ياسر الدوسري'; })[0];
+      var u = d ? R.tilUrl(d, 1) : '';
+      var ok = srcOk && u === 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/001.mp3';
+      return { ok: ok, detail: u.split('/').pop() + ' · ' + tal.length + ' صوت' };
+    });
+    test('التلاوات: مفيش أي أثر لكلام البرنامج في الواجهة', function () {
+      var pages = [R.viewTilawat(), viewMore()].join(' ');
+      var bad = ['دولة التلاوة', 'المتحدة', 'WATCH', 'awkafonline', 'قناة', 'الجمعة'].filter(function (w) { return pages.indexOf(w) > -1; });
+      return { ok: bad.length === 0 && !D.tilawaState, detail: bad.join(',') || 'نظيف' };
     });
     test('التلاوات: رابط السورة يُبنى من قاعدة القارئ', function () {
       var afasy = R.tilReciterById('afasy'), shuraym = R.tilReciterById('shuraym');

@@ -9,6 +9,7 @@ const SHELL = [
   './styles.css',
   './config.js',
   './data.js',
+  './reciters.js',
   './app.js',
   './manifest.json',
   './native/resala-native.js',

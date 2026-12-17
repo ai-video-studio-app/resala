@@ -68,38 +68,7 @@ window.RESALA_DATA = {
     { id: 'shatri', name: 'أبو بكر الشاطري', style: 'مرتّل', letter: 'ط', pad: 1,
       base: 'https://download.quranicaudio.com/qdc/abu_bakr_shatri/murattal/' },
     { id: 'rifai', name: 'هاني الرفاعي', style: 'مرتّل', letter: 'ر', pad: 1,
-      base: 'https://download.quranicaudio.com/qdc/hani_ar_rifai/murattal/' },
-    /* «أصوات جديدة» — قرّاء من mp3quran.net يظهرون في قسم دولة التلاوة فقط */
-    { id: 'idris-abkar', name: 'إدريس أبكر', style: 'مرتّل', letter: 'إ', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/idrees-abkar/r1/' },
-    { id: 'muhaisni', name: 'محمد المحيسني', style: 'مرتّل', letter: 'ح', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/muhammad-muhaisni/r1/' },
-    { id: 'budair', name: 'صلاح البدير', style: 'مرتّل', letter: 'ب', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/salah-budair/r1/' },
-    { id: 'abdullah-kamel', name: 'عبدالله كامل', style: 'مرتّل', letter: 'ك', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/abdullah-kamel/r1/' },
-    { id: 'qatami', name: 'ناصر القطامي', style: 'مرتّل', letter: 'ق', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/' },
-    { id: 'salimi', name: 'منصور السالمي', style: 'مرتّل', letter: 'س', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/mansour-salimi/r1/' },
-    { id: 'mustafa-ismail', name: 'مصطفى إسماعيل', style: 'مجوّد', letter: 'ص', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/mustafa-ismail/r2/' },
-    { id: 'tablawi', name: 'محمد الطبلاوي', style: 'مجوّد', letter: 'ط', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/muhammad-tablawi/r2/' },
-    { id: 'dosari', name: 'ياسر الدوسري', style: 'مرتّل', letter: 'ي', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/' },
-    { id: 'muaiqly', name: 'ماهر المعيقلي', style: 'مرتّل', letter: 'ع', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/' },
-    { id: 'jalil', name: 'خالد الجليل', style: 'مرتّل', letter: 'خ', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/khalid-jalil/r1/' },
-    { id: 'luhaidan', name: 'محمد اللحيدان', style: 'مرتّل', letter: 'ل', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/muhammad-luhaidan/r1/' },
-    { id: 'raad-kurdi', name: 'رعد محمد الكردي', style: 'مرتّل', letter: 'ر', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/raad-kurdi/r1/' },
-    { id: 'ajmi', name: 'أحمد بن علي العجمي', style: 'مرتّل', letter: 'أ', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/' },
-    { id: 'qazabri', name: 'عمر القزابري', style: 'مرتّل (ورش)', letter: 'ز', pad: 3, src: 'mp3quran', talents: true,
-      base: 'https://cdn.mp3quran.net/audio/omar-kazabri/r1/' }
+      base: 'https://download.quranicaudio.com/qdc/hani_ar_rifai/murattal/' }
     ],
     surahs: [
     { n: 1, name: 'الفاتحة', ayahs: 7, place: 'مكية' },
@@ -217,31 +186,6 @@ window.RESALA_DATA = {
     { n: 113, name: 'الفلق', ayahs: 5, place: 'مكية' },
     { n: 114, name: 'الناس', ayahs: 6, place: 'مكية' }
     ]
-  },
-
-  /* قسم «دولة التلاوة»: بطاقة تعريف بالبرنامج + قائمة أصوات جديدة.
-     لا يحتوي التطبيق أي تسجيل لمتسابق من البرنامج، ولا يسحب صوتًا من يوتيوب أو WATCH IT. */
-  tilawaState: {
-    title: 'دولة التلاوة',
-    sub: 'مسابقة وزارة الأوقاف مع الشركة المتحدة للخدمات الإعلامية',
-    intro: 'الموسم الثاني من مسابقة «دولة التلاوة» بيجمع أصحاب الأصوات الحسنة من محافظات مصر في فرعي الترتيل والتجويد، وبيتعرض على القنوات المصرية ومنصة WATCH IT.',
-    facts: [
-      { k: 'الموسم', v: 'الثاني — عنوان النسخة: «اللطيف»' },
-      { k: 'الانطلاق', v: 'الجمعة ١٣ نوفمبر ٢٠٢٦' },
-      { k: 'الموعد', v: 'الجمعة والسبت — ٩ مساءً' },
-      { k: 'القنوات', v: 'الحياة · CBC · الناس · مصر قرآن كريم' },
-      { k: 'المنصة', v: 'WATCH IT' },
-      { k: 'الفرعان', v: 'الترتيل والتجويد' },
-      { k: 'الجوائز', v: 'مليون جنيه للمركز الأول في كل فرع' }
-    ],
-    sources: [
-      { name: 'وزارة الأوقاف — المنصة الرسمية', url: 'https://awkafonline.gov.eg/events-and-seasons-articles/293/' },
-      { name: 'الشركة المتحدة للخدمات الإعلامية', url: 'https://ums.com.eg/%d9%88%d8%b2%d9%8a%d8%b1-%d8%a7%d9%84%d8%a3%d9%88%d9%82%d8%a7%d9%81-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d9%85%d9%86-%d8%af%d9%88%d9%84%d8%a9-%d8%a7%d9%84/' }
-    ],
-    short: 'مسابقة الأوقاف والمتحدة',
-    voicesTitle: 'أصوات جديدة',
-    voicesIntro: 'قرّاء من مدرسة التلاوة المصرية وغيرها، بنفس مشغّل التلاوات. الصوت يُبَثّ عند الطلب من مصدره المفتوح.',
-    note: 'مفيش في التطبيق أي تسجيل لمتسابق من البرنامج، ومفيش صوت مسحوب من يوتيوب أو WATCH IT. الأصوات اللي تحت لقرّاء مسجّلين على mp3quran.net وحقوقها متاحة للاستخدام.'
   },
 
   sections: [
