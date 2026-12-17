@@ -12,7 +12,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.31.0',
+    version: '1.32.0',
     apkPath: 'risala-app.apk',        // الافتراضي: بجوار index.html
     apkCandidates: ['risala-app.apk', 'downloads/risala-app.apk'],  // يدعم أيضًا /downloads/risala-app.apk
     adhanPath: 'assets/audio/adhan.mp3',   // المسار المعتمد
@@ -2900,6 +2900,35 @@
     document.addEventListener('keydown', once, true);
   }
 
+  /* ---------- الجدولة الأصلية (APK): Capacitor أو جسر أندرويد ---------- */
+  function nativeAlarms() {
+    var n = window.ResalaNative;
+    if (n && n.available && typeof n.schedule === 'function') return n;   /* Capacitor */
+    var a = window.ResalaAlarms;
+    try {
+      if (a && a.available && a.available()) {
+        return {
+          available: true,
+          platform: 'android',
+          exactState: function () { return Promise.resolve(a.exactState()); },
+          hasPermission: function () { return !!a.hasNotificationPermission(); },
+          request: function () { try { a.requestNotificationPermission(); } catch (e) { } return Promise.resolve('asked'); },
+          openExact: function () { try { a.openExactAlarmSettings(); } catch (e) { } },
+          pending: function () { try { return JSON.parse(a.pendingCount()).pending || 0; } catch (e) { return 0; } },
+          schedule: function (evs) {
+            try { return Promise.resolve(JSON.parse(a.schedule(JSON.stringify(evs || [])))); }
+            catch (e) { return Promise.resolve({ scheduled: 0, exact: 'unknown' }); }
+          },
+          cancelAll: function () {
+            try { return Promise.resolve(JSON.parse(a.cancelAll())); }
+            catch (e) { return Promise.resolve({ cancelled: 0 }); }
+          }
+        };
+      }
+    } catch (e) { }
+    return null;
+  }
+
   /* ---------- مراقب المواقيت: يعمل من فتح التطبيق، أي شاشة كانت مفتوحة ---------- */
   var watchTimer = null, firedDays = {};
 
@@ -2934,6 +2963,13 @@
     watchTimer = setInterval(watchTick, 20000);
     armAdhan();
     watchTick();
+    /* في نسخة أندرويد: نجدول الأسبوع القادم على الجهاز، فيشتغل الأذان والتطبيق مغلق */
+    try {
+      var na = nativeAlarms();
+      if (na && na.available) {
+        na.schedule(prayerEvents(currentPlace(), state.settings.method || 'egypt', R.CONFIG.icsDays || 7));
+      }
+    } catch (e) { }
   }
 
   /* ---------- التنبيهات ---------- */
@@ -3224,18 +3260,19 @@
     }
 
     /* الإشعارات: وضع المتصفح أو غلاف أصلي إن وُجد */
-    var NATIVE = window.ResalaNative;
+    var NATIVE = nativeAlarms();
     var nDot = $('#nativeDot'), nStatus = $('#nativeStatus'), nBtn = $('#nativeScheduleBtn'), nHint = $('#nativeHint');
     if (nStatus) {
       if (NATIVE && NATIVE.available) {
         if (nDot) nDot.className = 'status-dot ok';
-        nStatus.textContent = 'نسخة أصلية (APK): الإشعارات المحلية متاحة على هذا الجهاز.';
+        nStatus.textContent = 'نسخة أندرويد: الأذان مجدول على الجهاز، ويشتغل والتطبيق مقفول.';
         if (nBtn) nBtn.hidden = false;
-        if (nHint) nHint.textContent = 'الإشعارات المجدولة تعمل والتطبيق مغلق، بشرط السماح بالإشعارات ومنح إذن المنبهات الدقيقة. صوت الخلفية قد يكون نغمة الإشعار لا الأذان كاملًا. (هذا الوضع يظهر فقط داخل APK مبني بهذا الغلاف، ولم نبنِه هنا.)';
+        nBtn.textContent = 'إعادة جدولة إشعارات الأسبوع على الجهاز';
+        if (nHint) nHint.textContent = 'يحتاج إذن الإشعارات، والأفضل السماح بالمنبهات الدقيقة (AlarmManager) حتى يشتغل الأذان في وقته بالظبط. صوت الأذان كامل من ملف التطبيق، مش نغمة إشعار.';
       } else {
         if (nDot) nDot.className = 'status-dot warn';
-        nStatus.textContent = 'وضع المتصفح: التنبيه يشتغل والتطبيق مفتوح فقط. الإشعارات في الخلفية تحتاج نسخة APK بغلاف أصلي.';
-        if (nHint) nHint.textContent = 'الغلاف الأصلي الاختياري موجود كسقالة في مجلد native/ داخل الحزمة، وفيه خطوات أندرويد وحدودها. لم يُبنَ APK ولم يُجرَّب على جهاز بعد.';
+        nStatus.textContent = 'وضع المتصفح: الأذان يشتغل والتطبيق مفتوح فقط.';
+        if (nHint) nHint.textContent = 'في المتصفح ما فيش صوت والتطبيق مقفول. لو ثبّت نسخة الأندرويد (APK) الأذان يتجدول على الجهاز ويشتغل والتطبيق مقفول.';
       }
     }
     if (nBtn) nBtn.addEventListener('click', function () {
@@ -3273,7 +3310,7 @@
 
   R.PrayerCalc = { compute: compute, fmt: fmt, CITIES: CITIES, METHODS: METHODS, prayerState: prayerState, tzOffsetHours: tzOffsetHours };
   R.ICS = { build: buildICS, events: prayerEvents, download: downloadICS, fold: foldLine, name: icsFileName };
-  R.startPrayerWatch = startPrayerWatch; R.watchTick = watchTick; R.primeAdhan = primeAdhan; R.adhanPlayer = adhanPlayer;
+  R.nativeAlarms = nativeAlarms; R.startPrayerWatch = startPrayerWatch; R.watchTick = watchTick; R.primeAdhan = primeAdhan; R.adhanPlayer = adhanPlayer;
   R.PrayerAlert = { fireOnce: fireOnce, fire: fireAlert, reset: function () { lastFired = {}; }, play: playAdhan, stop: stopAdhan, chime: chime };
   R.viewPrayer = viewPrayer;
   R.initPrayer = initPrayer;
@@ -3624,7 +3661,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.31.0', function () { return { ok: R.CONFIG.version === '1.31.0' && D.meta.version === '1.31.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.32.0', function () { return { ok: R.CONFIG.version === '1.32.0' && D.meta.version === '1.32.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('التلاوات: عشرة قرّاء و١١٤ سورة', function () {
       var t = D.tilawat || {}, recs = t.reciters || [], surahs = t.surahs || [];
       var recsOk = recs.length === 10 && recs.every(function (r) {
@@ -4659,6 +4696,11 @@
       var noDom = !document.getElementById('adhanAudio');
       return { ok: okSrc && noDom, detail: (a ? String(a.src).split('/').pop() : 'لا مشغّل') + ' / شاشة الصلاة ' + (noDom ? 'مقفولة' : 'مفتوحة') };
     });
+    test('الجدولة الأصلية: تُكتشف عند وجود الجسر', function () {
+      var has = typeof R.nativeAlarms === 'function';
+      var na = has ? R.nativeAlarms() : null;
+      return { ok: has, detail: na ? 'جسر متاح' : 'لا جسر (وضع متصفح)' };
+    });
     test('الأذان: مراقب المواقيت شغّال من فتح التطبيق', function () {
       var has = typeof R.watchTick === 'function' && typeof R.startPrayerWatch === 'function';
       var fired = R.store.get('adhanV2') ? 'مفعّل' : 'غير مفعّل';
@@ -4691,7 +4733,7 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.31.0', t.indexOf("resala-v1.31.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.32.0', t.indexOf("resala-v1.32.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       new Promise(function (res) {
         var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);
