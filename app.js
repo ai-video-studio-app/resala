@@ -1341,7 +1341,7 @@
     var full = recs.filter(function (r) { return tilCount(r) === 114; }).length;
     var riwas = [];
     recs.forEach(function (r) { var k = r.riwa || r.style; if (k && riwas.indexOf(k) === -1) riwas.push(k); });
-    return '<div class="page-head"><h1>التلاوات</h1><p>القرآن كاملًا، ' + surahs.length + ' سورة، بصوت ' + recs.length + ' قارئًا. اختر القارئ ثم السورة.</p></div>' +
+    return '<div class="page-head"><h1>التلاوات</h1><p>القرآن ' + surahs.length + ' سورة بصوت ' + recs.length + ' قارئًا — بعض القراء سورهم غير مكتملة. اختر القارئ ثم السورة.</p></div>' +
       '<div class="panel"><p>' + esc(intro) + '</p>' +
         '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a>' +
           (src.extra ? ' و<a href="' + esc(src.extra.site) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.extra.name) + '</a>' : '') +
