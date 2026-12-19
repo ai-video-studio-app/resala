@@ -521,6 +521,35 @@ button { font-family: inherit; }
 }
 .note b { color: var(--ink-2); }
 
+/* ---------- تلاوات مختارة (يوتيوب) ---------- */
+.shahat-banner { background: linear-gradient(140deg, #4a2b1a, #6d3f20); }
+[data-theme="dark"] .shahat-banner { background: linear-gradient(140deg, #2b1a10, #452815); }
+.yt-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.yt-card {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
+}
+.yt-card:active { transform: scale(.99); }
+.yt-thumb {
+  position: relative; flex: 0 0 auto; width: 116px; height: 65px;
+  border-radius: 10px; overflow: hidden; background: #000;
+}
+.yt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.yt-thumb .yt-play {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: #fff; font-size: 13px; background: rgba(0,0,0,.26); padding-inline-start: 2px;
+}
+.yt-txt { display: flex; flex-direction: column; min-width: 0; }
+.yt-txt b { font-size: 13.5px; font-weight: 600; }
+.yt-txt small { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+.yt-embed {
+  position: relative; width: 100%; aspect-ratio: 16 / 9;
+  border-radius: var(--radius); overflow: hidden; background: #000;
+  border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+}
+.yt-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
 /* ---------- generic page ---------- */
 .page-head { margin: 6px 2px 14px; }
 .page-head h1 { font-size: 20px; margin: 0 0 4px; }

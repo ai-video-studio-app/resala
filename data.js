@@ -6,7 +6,7 @@
 window.RESALA_DATA = {
   meta: {
     name: 'رسالة',
-    version: '1.36.0',
+    version: '1.37.0',
     builtAt: '2026-12-16',
     /* القصص التي لها تسجيل راوٍ: <story-id>: عدد الفصول المسجّلة */
     narratorAudio: { 'adam': 11, 'nuh': 11, 'ibrahim': 13, 'lut': 11, 'ismail': 9, 'ishaq': 7, 'yaqub': 12, 'yusuf': 13, 'ayyub': 7, 'harun': 8, 'hud': 9, 'salih': 10, 'shuayb': 10, 'dawud': 10, 'sulayman': 11, 'yunus': 9, 'ilyas': 5, 'alyasa': 4, 'dhulkifl': 4, 'idris': 4, 'zakariya': 7, 'yahya': 7, 'isa': 14, 'maryam': 12, 'um-musa': 6, 'ukht-musa': 4, 'imraat-firawn': 5, 'bintay-madyan': 6, 'hajar': 5, 'imraat-nuh': 4, 'imraat-lut': 4, 'imraat-alaziz': 6, 'imraat-abu-lahab': 4, 'khadija': 4, 'sawda': 3, 'aisha': 4, 'hafsa': 4, 'zaynab-khuzayma': 3, 'um-salama': 4, 'zaynab-jahsh': 4, 'juwayriya': 3, 'safiyya': 3, 'um-habiba': 3, 'maymuna': 3, 'hadith-transmission': 9, 'muhammad': 56, 'musa': 12, 'namla': 2, 'hudhud': 2, 'hut': 2, 'ghurab': 2, 'naqa': 2, 'rutham': 2, 'miat': 2, 'ghar': 2, 'juraij': 2, 'abrash': 2, 'musab': 2, 'hamza': 2, 'khalid': 2, 'habil': 3, 'luqman': 3, 'dhul-qarnayn': 4, 'khidr': 3, 'mumin-al-firawn': 3, 'ashab-kahf': 4, 'ghulam-ukhdud': 3, 'habib-najjar': 3, 'uwais': 3, 'umar-abdulaziz': 3, 'hasan-basri': 3, 'saeed-musayyib': 3, 'fudayl-iyad': 3, 'ibrahim-adham': 3, 'izz-abdul-salam': 3, 'ibn-badis': 3,
@@ -202,7 +202,38 @@ window.RESALA_DATA = {
     { n: 112, name: 'الإخلاص', ayahs: 4, place: 'مكية' },
     { n: 113, name: 'الفلق', ayahs: 5, place: 'مكية' },
     { n: 114, name: 'الناس', ayahs: 6, place: 'مكية' }
-    ]
+    ],
+
+    /* قسم إضافي مستقل: تلاوات مختارة للشيخ محمود الشحات أنور — تُشغَّل من قناته الرسمية على يوتيوب.
+       مصدر مختلف عن مكتبة القرّاء (Quran.com وmp3quran): تسجيلات حفلات ولقاءات مختارة،
+       مش مصحف كامل مرتّل. مكتبة القرّاء نفسها ما اتغيّرتش. */
+    shahat: {
+      name: 'الشيخ محمود الشحات أنور',
+      channel: {
+        title: 'Shahat TV',
+        handle: '@ShahatTV1',
+        id: 'UC76bicuttaSh6VZdioRlHvQ',
+        url: 'https://www.youtube.com/@ShahatTV1',
+        verified: true
+      },
+      disclosure: 'التلاوات دي من قناته الرسمية «Shahat TV» على يوتيوب، وبتشتغل من يوتيوب مباشرةً جوه التطبيق. هي قسم مستقل عن مكتبة القرّاء المرتّلة، ومش مصحف كامل — دي تسجيلات مختارة من حفلات ولقاءات.',
+      videos: [
+        { id: 'GJWBeiloneo', title: 'سورة آل عمران', place: 'بنها' },
+        { id: 'y2lPVKYT2i0', title: 'سورة الأنعام', place: 'قطور، الغربية' },
+        { id: 'CiM5-qdf-cg', title: 'سورة الأنبياء', place: 'تلاوة مختارة' },
+        { id: 'ufG-HHRenf4', title: 'سورة القصص', place: 'مدينة السادات' },
+        { id: 'FGRsYB2QWMo', title: 'سورة التحريم كاملة', place: 'دسوق، كفر الشيخ' },
+        { id: 'MhsJ2LhwXCI', title: 'سورة يوسف', place: 'منزل حيان' },
+        { id: 'mDmN8-c6EIY', title: 'سورة البقرة', place: 'تلاوة مختارة' },
+        { id: 'oyBQtmtYgxI', title: 'سورة إبراهيم', place: 'الباجور، المنوفية' },
+        { id: 'kw6gG2R5jCc', title: 'سورة طه', place: 'بلبيس' },
+        { id: '6TfIQhsRVlQ', title: 'سورة مريم', place: 'دمهوج، قويسنا' },
+        { id: 'ImcTTbucOVs', title: 'سورة الحجرات و سورة ق', place: 'دبيج، ديرب نجم' },
+        { id: 'bAWkki8a_lc', title: 'سورة الفجر كاملة', place: 'إندونيسيا ٢٠١٧' },
+        { id: '6ypYHpbFALg', title: 'سورتي الزمر وغافر', place: 'قطور' },
+        { id: '5G-Da9DSabw', title: 'سورتي النحل والإسراء', place: 'مدينة العبور' }
+      ]
+    },
   },
 
   sections: [

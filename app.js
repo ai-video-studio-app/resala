@@ -19,7 +19,7 @@
      (انظر server/assistant-proxy.example.mjs في حزمة المصدر).
      اتركه فارغًا ليعمل «الوضع التجريبي الذكي» محليًا بدون إنترنت. */
   var CONFIG = {
-    version: '1.36.0',
+    version: '1.37.0',
     apkPath: 'downloads/resala.apk',        // ملف الأندرويد المنشور على نفس الموقع
     apkVersion: '1.36.0',
     apkSizeMB: '15.4',
@@ -765,6 +765,8 @@
       else if (parts[0] === 'methodology') { html = R0.viewMethodology(); currentRoute = 'more'; }
       else if (parts[0] === 'roadmap') { html = R0.viewRoadmap(); currentRoute = 'more'; }
       else if (parts[0] === 'settings') { html = R0.viewSettings(); currentRoute = 'more'; }
+      else if (parts[0] === 'tilawat' && parts[1] === 'shahat' && !parts[2]) { html = viewShahat(); currentRoute = 'tilawat'; }
+      else if (parts[0] === 'tilawat' && parts[1] === 'shahat' && parts[2]) { html = viewShahatVideo(parts[2]); currentRoute = 'tilawat'; }
       else if (parts[0] === 'tilawat' && !parts[1]) { html = viewTilawat(); currentRoute = 'tilawat'; }
       else if (parts[0] === 'tilawat' && parts[1] && !parts[2]) { html = viewTilawatReciter(parts[1]); currentRoute = 'tilawat'; }
       else if (parts[0] === 'tilawat' && parts[1] && parts[2]) { html = viewTilawatPlayer(parts[1], parseInt(parts[2], 10)); currentRoute = 'tilawat'; }
@@ -799,7 +801,8 @@
   function afterRender(parts, qs) {
     var p0 = parts[0] || 'home';
     if (p0 === 'tilawat') {
-      if (parts[1] && parts[2]) initTilawatPlayer(parts[1], parseInt(parts[2], 10));
+      if (parts[1] === 'shahat') { /* تلاوات يوتيوب: مفيش تهيئة إضافية */ }
+      else if (parts[1] && parts[2]) initTilawatPlayer(parts[1], parseInt(parts[2], 10));
       else if (parts[1]) wireTilawatList();
       else wireTilawatIndex();
     }
@@ -1346,6 +1349,7 @@
         '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(src.site || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.name || '') + '</a>' +
           (src.extra ? ' و<a href="' + esc(src.extra.site) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(src.extra.name) + '</a>' : '') +
           ' — الصوت يُبَثّ من مصدره ولا يُخزَّن داخل التطبيق. <a href="' + esc(src.terms || '') + '" target="_blank" rel="noopener" style="color:var(--ink-3)">شروط الاستخدام</a></p></div>' +
+      shahatBanner() +
       '<div class="searchbar">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
         '<input id="recSearch" type="search" placeholder="ابحث باسم القارئ…" aria-label="بحث في القراء">' +
@@ -1395,6 +1399,63 @@
     });
     var sel = $('#recRiwa');
     if (sel) sel.addEventListener('change', function () { f.riwa = sel.value; apply(); });
+  }
+
+  /* ============ تلاوات مختارة: الشيخ محمود الشحات أنور (يوتيوب) ============ */
+  /* قسم مستقل جوه التلاوات: بيشغّل من قناته الرسمية على يوتيوب.
+     مكتبة القرّاء (Quran.com + mp3quran) ما بتتغيّرش ومش بتتأثر. */
+  var SHAHAT = (TILD && TILD.shahat) || null;
+  function shahatVideos() { return (SHAHAT && SHAHAT.videos) || []; }
+  function shahatById(id) {
+    var list = shahatVideos();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; }
+    return null;
+  }
+  function shahatChannel() { return (SHAHAT && SHAHAT.channel) || {}; }
+
+  function shahatBanner() {
+    var n = shahatVideos().length;
+    if (!n) return '';
+    return '<a class="til-banner shahat-banner" href="#/tilawat/shahat">' +
+      '<span class="til-ico">▶</span>' +
+      '<span class="til-txt"><b>تلاوات مختارة — الشيخ محمود الشحات أنور</b>' +
+      '<small>' + n + ' تلاوة تسمعها من مصدره الرسمي على يوتيوب</small></span>' +
+      '<span class="chev">›</span></a>';
+  }
+
+  function shahatCard(v) {
+    return '<a class="yt-card" href="#/tilawat/shahat/' + esc(v.id) + '">' +
+      '<span class="yt-thumb"><img src="https://i.ytimg.com/vi/' + esc(v.id) + '/hqdefault.jpg" alt="" loading="lazy" width="168" height="94">' +
+      '<span class="yt-play" aria-hidden="true">▶</span></span>' +
+      '<span class="yt-txt"><b>' + esc(v.title) + '</b><small>' + esc(v.place || '') + '</small></span></a>';
+  }
+
+  function viewShahat() {
+    var ch = shahatChannel(), list = shahatVideos();
+    var intro = (SHAHAT && SHAHAT.disclosure) || '';
+    return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › تلاوات مختارة</div>' +
+      '<div class="page-head"><h1>الشيخ محمود الشحات أنور</h1><p>' + list.length + ' تلاوة مختارة تُشغَّل من يوتيوب · مش جزء من مكتبة القرّاء</p></div>' +
+      '<div class="panel"><p>' + esc(intro) + '</p>' +
+        '<p style="font-size:12px;color:var(--ink-3);margin-bottom:0">المصدر: <a href="' + esc(ch.url || '') + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(ch.title || '') + '</a>' +
+          (ch.verified ? ' (حساب موثّق بعلامة التحقق على يوتيوب)' : '') +
+          ' — الفيديو يُبَثّ من يوتيوب ولا يُخزَّن داخل التطبيق.</p></div>' +
+      '<div class="yt-list">' + list.map(shahatCard).join('') + '</div>';
+  }
+
+  function viewShahatVideo(id) {
+    var v = shahatById(id);
+    if (!v) return viewNotFound();
+    var ch = shahatChannel(), list = shahatVideos();
+    var i = list.indexOf(v), prev = list[i - 1], next = list[i + 1];
+    return '<div class="crumbs"><a href="#/tilawat">التلاوات</a> › <a href="#/tilawat/shahat">تلاوات مختارة</a> › ' + esc(v.title) + '</div>' +
+      '<div class="page-head"><h1>' + esc(v.title) + '</h1><p>' + esc(v.place || '') + ' · الشيخ محمود الشحات أنور</p></div>' +
+      '<div class="yt-embed"><iframe id="ytFrame" src="https://www.youtube-nocookie.com/embed/' + esc(v.id) + '?rel=0&modestbranding=1" title="' + esc(v.title) + '" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div>' +
+      '<div class="btn-row" style="margin:12px 0"><a class="btn ghost" href="https://www.youtube.com/watch?v=' + esc(v.id) + '" target="_blank" rel="noopener">▶ افتح التلاوة على يوتيوب</a></div>' +
+      '<div class="reader-nav">' +
+        (prev ? '<a class="btn ghost" href="#/tilawat/shahat/' + esc(prev.id) + '">› التلاوة السابقة</a>' : '') +
+        (next ? '<a class="btn" href="#/tilawat/shahat/' + esc(next.id) + '">التلاوة التالية ‹</a>' : '<a class="btn" href="#/tilawat/shahat">كل التلاوات</a>') +
+      '</div>' +
+      '<div class="note">التلاوة دي من قناته الرسمية «' + esc(ch.title || '') + '» على يوتيوب، وبتتفرّج عليها من يوتيوب نفسه. مش جزء من مكتبة القرّاء المرتّلة في التطبيق (Quran.com وmp3quran)، ومش مصحف كامل — دي تسجيلات مختارة من حفلات ولقاءات.</div>';
   }
 
   function tilSurahRow(rec, s) {
@@ -1590,6 +1651,7 @@
   }
 
   R0.viewTilawat = viewTilawat; R0.viewTilawatReciter = viewTilawatReciter; R0.viewTilawatPlayer = viewTilawatPlayer;
+  R0.viewShahat = viewShahat; R0.viewShahatVideo = viewShahatVideo; R0.shahatVideos = shahatVideos;
   R0.initTilawatPlayer = initTilawatPlayer; R0.tilUrl = tilUrl; R0.tilReciters = tilReciters;
   R0.tilCount = tilCount; R0.tilHasSurah = tilHasSurah; R0.tilNorm = tilNorm;
   R0.tilSurahs = tilSurahs; R0.tilReciterById = tilReciterById; R0.tilSurahByN = tilSurahByN;
@@ -3838,7 +3900,7 @@
       var total = D.stories.reduce(function (a, s) { return a + s.chapters.length; }, 0);
       return { ok: total === 542, detail: total };
     });
-    test('version = 1.36.0', function () { return { ok: R.CONFIG.version === '1.36.0' && D.meta.version === '1.36.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
+    test('version = 1.37.0', function () { return { ok: R.CONFIG.version === '1.37.0' && D.meta.version === '1.37.0', detail: R.CONFIG.version + '/' + D.meta.version }; });
     test('التلاوات: كل قرّاء mp3quran مدمجين مع قائمة Quran.com', function () {
       var recs = R.tilReciters(), tal = recs.filter(function (r) { return !!r.talents; });
       var ids = recs.map(function (r) { return r.id; });
@@ -3925,6 +3987,35 @@
       var noneLocal = recs.every(function (r) { return r.base.indexOf('assets/') === -1; });
       var noTilBundled = Object.keys(bundled).indexOf('tilawat') === -1;
       return { ok: noneLocal && noTilBundled, detail: 'bundled: ' + Object.keys(bundled).join(',') };
+    });
+    test('تلاوات مختارة: القسم مربوط بمصدره الرسمي ومعاه إفصاح', function () {
+      var s = (D.tilawat && D.tilawat.shahat) || null;
+      var v = (s && s.videos) || [];
+      var ids = v.map(function (x) { return x.id; });
+      var uniq = ids.filter(function (x, i) { return ids.indexOf(x) === i; }).length === ids.length;
+      var shapeOk = v.every(function (x) { return /^[A-Za-z0-9_-]{11}$/.test(x.id) && !!x.title && !!x.place; });
+      var ok = !!s && v.length >= 8 && uniq && shapeOk && !!s.channel &&
+        s.channel.id === 'UC76bicuttaSh6VZdioRlHvQ' && String(s.channel.url).indexOf('youtube.com') > -1 &&
+        !!s.disclosure && s.disclosure.indexOf('يوتيوب') > -1;
+      return { ok: ok, detail: v.length + ' تلاوة · ' + (s && s.channel ? s.channel.title : '?') };
+    });
+    test('تلاوات مختارة: ظاهرة جوه التلاوات ومكتبة القرّاء ما اتغيّرتش', function () {
+      var h = R.viewTilawat();
+      var recs = R.tilReciters();
+      var shahatInLib = recs.filter(function (r) { return String(r.name).indexOf('محمود الشحات') > -1; }).length;
+      var ok = h.indexOf('#/tilawat/shahat') > -1 && recs.length >= 300 && shahatInLib === 0;
+      return { ok: ok, detail: recs.length + ' قارئًا في المكتبة · محمود الشحات في المكتبة: ' + shahatInLib };
+    });
+    test('تلاوات مختارة: صفحة التشغيل بتفتح مشغّل يوتيوب + بديل للرابط', function () {
+      var s = (D.tilawat && D.tilawat.shahat) || {};
+      var v = (s.videos || [])[0];
+      if (!v) return { ok: false, detail: 'مفيش تلاوات' };
+      var h = R.viewShahat(), p = R.viewShahatVideo(v.id);
+      var ok = h.indexOf('#/tilawat/shahat/' + v.id) > -1 &&
+        p.indexOf('youtube-nocookie.com/embed/' + v.id) > -1 &&
+        p.indexOf('youtube.com/watch?v=' + v.id) > -1 &&
+        p.indexOf('الرسمية') > -1;
+      return { ok: ok, detail: v.id + ' · ' + v.title };
     });
     test('مشاركة: نص الفصل فيه العنوان والعبرة واسم التطبيق', function () {
       var p = R.sharePayload('nuh', 3);
@@ -4975,7 +5066,7 @@
         ok('apk probe handled', true, 'status ' + r.status);
       }).catch(function () { ok('apk probe handled', true, '404/blocked'); }),
       fetch('sw.js').then(function (r) { return r.text(); }).then(function (t) {
-        ok('sw cache version = resala-v1.36.0', t.indexOf("resala-v1.36.0") > -1, 'ok');
+        ok('sw cache version = resala-v1.37.0', t.indexOf("resala-v1.37.0") > -1, 'ok');
       }).catch(function (e) { ok('sw cache version = resala-v1.28.0', false, e.message); }),
       new Promise(function (res) {
         var p = (R.PrayerAlert && R.PrayerAlert.play) ? R.PrayerAlert.play() : Promise.resolve(false);
